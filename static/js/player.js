@@ -320,10 +320,11 @@ function swap(x) {
 // jusqu'au rechargement de la page.
 // ponytail: nivellement = compresseur (réduit les écarts de volume), pas une analyse ReplayGain piste par piste.
 const PREFS = KEY + '.audio';
-const prefs = { eq: [0, 0, 0], level: false, fade: 0, original: false, awake: true, norm: true, skip: true };
+const prefs = { eq: [0, 0, 0], level: false, fade: 0, original: false, awake: true, norm: true, skip: true, speed: 1 };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS))); } catch { /* absent ou corrompu */ }
 if (!Array.isArray(prefs.eq) || prefs.eq.length !== 3) prefs.eq = [0, 0, 0];
 let ctx = null, fx = null;
+const SPEEDS = [0.9, 0.95, 1, 1.05, 1.1, 1.25, 1.5];
 
 // Volume égalisé : chaque piste ramenée vers un même volume moyen (mesuré avec sa forme d'onde, à la première écoute).
 // ponytail: atténuation seulement, par le volume de l'élément audio (sans Web Audio) : une piste trop forte baisse, une
@@ -371,6 +372,10 @@ keepAwake();
 function applyPrefs() {
   try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch { /* navigation privée */ }
   keepAwake();
+  // vitesse : gardée par l'élément d'une piste à l'autre (defaultPlaybackRate) ; la hauteur du son ne change pas
+  if (!SPEEDS.includes(prefs.speed)) prefs.speed = 1;
+  for (const a of els) a.defaultPlaybackRate = a.playbackRate = prefs.speed;
+  if (ui) ui.fx.dataset.speed = prefs.speed === 1 ? '' : `×${String(prefs.speed).replace('.', tr(','))}`;
   const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
   if (!ctx && AC && (prefs.level || prefs.eq.some(Boolean) || vizOn)) {
     ctx = new AC();
@@ -527,6 +532,12 @@ function openAudioPrefs() {
       applyPrefs();
       [...fades.children].forEach((x) => x.setAttribute('aria-pressed', String(x === fades.children[[0, 2, 4, 6, 8, 12].indexOf(sec)])));
     } }, sec ? tr('{0} s', sec) : tr('Aucun'))));
+  const speeds = el('div', { class: 'fx-seg', role: 'group', 'aria-label': tr('Vitesse de lecture') }, SPEEDS.map((x) =>
+    el('button', { type: 'button', 'aria-pressed': String(prefs.speed === x), onclick: (e) => {
+      prefs.speed = x;
+      applyPrefs();
+      [...speeds.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
+    } }, `×${String(x).replace('.', tr(','))}`)));
   // explications repliées derrière un « ? » : un appui les affiche sous la ligne (une infobulle ne s'ouvre pas au doigt)
   const help = (text) => {
     const note = el('p', { class: 'hint', hidden: true }, text);
@@ -540,6 +551,7 @@ function openAudioPrefs() {
   const [skipHelp, skipNote] = help(tr('Les blancs en début et en fin de piste (et les longs silences avant une piste cachée) sont sautés, d’après la forme d’onde.'));
   const [normHelp, normNote] = help(tr('Les pistes plus fortes que la moyenne sont baissées, d’après leur volume mesuré à la première écoute.'));
   const [awakeHelp, awakeNote] = help(tr('Dans l’application installée sur l’écran d’accueil, l’écran ne se met pas en veille tant qu’elle est affichée. Sans effet dans un onglet du navigateur.'));
+  const [speedHelp, speedNote] = help(tr('Accélère ou ralentit la lecture sans changer la hauteur du son : un peu pour caler un tempo, plus pour une émission parlée. Sans effet pendant une diffusion Chromecast.'));
   const [origHelp, origNote] = help(tr('Sans ce réglage, ces fichiers sont écoutés convertis en MP3 320 kbit/s, plus légers. Il s’applique à partir de la piste suivante.'));
   fxDlg.replaceChildren(el('h2', {}, tr('Réglages audio')),
     el('div', { class: 'fx' },
@@ -552,6 +564,7 @@ function openAudioPrefs() {
       ...(canFade ? [el('label', { class: 'fx-line' }, el('span', {}, tr('Volume égalisé'), normHelp), el('input', { type: 'checkbox', class: 'switch', role: 'switch',
         checked: prefs.norm, onchange: (e) => { prefs.norm = e.target.checked; applyPrefs(); if (!fade) for (const a of els) a.volume = vol(a); } })), normNote] : []),
       el('div', { class: 'fx-line' }, el('span', {}, tr('Fondu enchaîné'), fadeHelp), fades), fadeNote,
+      el('div', { class: 'fx-line' }, el('span', {}, tr('Vitesse de lecture'), speedHelp), speeds), speedNote,
       el('h3', {}, tr('Qualité')),
       el('label', { class: 'fx-line' }, el('span', {}, tr('Qualité d’origine pour les FLAC, WAV et M4A'), origHelp), el('input', { type: 'checkbox', class: 'switch', role: 'switch',
         checked: prefs.original, onchange: (e) => { prefs.original = e.target.checked; applyPrefs(); } })), origNote,
@@ -559,7 +572,7 @@ function openAudioPrefs() {
         el('label', { class: 'fx-line' }, el('span', {}, tr('Garder l’écran allumé'), awakeHelp), el('input', { type: 'checkbox', class: 'switch', role: 'switch',
           checked: prefs.awake, onchange: (e) => { prefs.awake = e.target.checked; applyPrefs(); } })), awakeNote] : [])),
     el('div', { class: 'fx-foot' },
-      el('button', { type: 'button', onclick: () => { prefs.eq = [0, 0, 0]; prefs.level = false; prefs.fade = 0; prefs.original = false; prefs.norm = true; prefs.skip = true; applyPrefs(); openAudioPrefs(); } }, tr('Réinitialiser')),
+      el('button', { type: 'button', onclick: () => { prefs.eq = [0, 0, 0]; prefs.level = false; prefs.fade = 0; prefs.original = false; prefs.norm = true; prefs.skip = true; prefs.speed = 1; applyPrefs(); openAudioPrefs(); } }, tr('Réinitialiser')),
       el('button', { type: 'button', class: 'primary', onclick: () => fxDlg.close() }, tr('Fermer'))));
   if (!fxDlg.open) fxDlg.showModal();
 }
@@ -1213,6 +1226,7 @@ export function initPlayer(footer) {
   ui.lyrbtn = iconBtn('pl-lyrbtn', '', tr('Paroles'), () => setStage('lyrics'), 'mic');
   ui.vizbtn = iconBtn('pl-vizbtn', '', tr('Visualiseur'), () => setStage('viz'), 'viz');
   ui.tvbtn = iconBtn('pl-tvbtn', '', tr('Mode soirée'), () => { location.hash = '#/party'; }, 'tv');
+  ui.carbtn = iconBtn('pl-carbtn', '', tr('Mode voiture'), () => { expand(false); location.hash = '#/car'; }, 'car');
   ui.lyrbtn.setAttribute('aria-pressed', 'false');
   ui.vizbtn.setAttribute('aria-pressed', 'false');
   ui.stage = el('div', { class: 'pl-stage', hidden: true, role: 'region', 'aria-label': tr('Paroles et visualiseur') });
@@ -1257,7 +1271,7 @@ export function initPlayer(footer) {
         iconBtn('pl-next', '', tr('Suivant'), () => player.next(), 'next'),
         ui.repeat),
       el('div', { class: 'pl-seek' }, ui.elapsed, ui.wave, ui.total),
-      el('div', { class: 'pl-tools' }, ui.chap, ui.rate, volwrap, ui.lyrbtn, ui.vizbtn, ui.tvbtn, ui.fx, ui.fav, ui.qbtn,
+      el('div', { class: 'pl-tools' }, ui.chap, ui.rate, volwrap, ui.lyrbtn, ui.vizbtn, ui.tvbtn, ui.carbtn, ui.fx, ui.fav, ui.qbtn,
         el('span', { id: 'cast-slot' })), // emplacement du bouton cast (cast.js)
       el('p', { class: 'pl-hint' }, tr('Balayez pour changer de piste'))));
 

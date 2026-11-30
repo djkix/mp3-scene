@@ -14,6 +14,7 @@ import * as library from './views/library.js';
 import * as admin from './views/admin.js';
 import * as offlineView from './views/offline.js';
 import * as party from './views/party.js';
+import * as car from './views/car.js';
 import * as navidrome from './views/navidrome.js';
 import { offline } from './offline.js';
 import { initPlayer, player } from './player.js';
@@ -42,6 +43,7 @@ const ROUTES = {
   library,
   admin,
   party,
+  car,
   navidrome,
 };
 
@@ -105,7 +107,7 @@ async function route() {
   }
   const mod = ROUTES[name];
   const loggedIn = !!session.user && name !== 'login';
-  $('topbar').hidden = $('player').hidden = !loggedIn || name === 'party'; // mode soirée : la page seule
+  $('topbar').hidden = $('player').hidden = !loggedIn || name === 'party' || name === 'car'; // modes soirée et voiture : la page seule
   const isAdmin = loggedIn && session.user.role === 'admin';
   // un administrateur n'a qu'une entrée pour ses réglages et ceux du serveur : Admin (son compte en est une section)
   const own = document.querySelector('#nav a[data-route="account"]');

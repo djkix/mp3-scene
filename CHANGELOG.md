@@ -4,6 +4,18 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.22](https://github.com/djkix/mp3-scene/compare/v1.85.21...v1.85.22) (2026-11-30)
+
+### Résumé
+
+**Vitesse de lecture et mode voiture.**
+
+- Réglages audio : vitesse de lecture de ×0,9 à ×1,5, sans changer la hauteur du son, gardée d'une piste à l'autre et
+  par appareil. Différente de ×1, elle est rappelée sous le bouton DSP/EQ du lecteur plein écran. Sans effet pendant
+  une diffusion Chromecast.
+- Mode voiture (#/car, bouton « CAR » du lecteur plein écran sur mobile) : pochette, titre et artiste en grand,
+  progression, heure, trois très gros boutons (précédent, lecture, suivant) et le favori ; l'écran reste allumé.
+
 ## [1.85.21](https://github.com/djkix/mp3-scene/compare/v1.85.20...v1.85.21) (2026-11-30)
 
 ### Résumé
