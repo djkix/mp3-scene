@@ -4,6 +4,16 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.20](https://github.com/djkix/mp3-scene/compare/v1.85.19...v1.85.20) (2026-11-30)
+
+### Résumé
+
+**Bouton retour sur la fiche d'une release (mobile), titre du lecteur plein écran comme l'artiste.**
+
+- Mobile : la fiche d'une release a un bouton « ← » à gauche de son nom, comme le lecteur plein écran ; il ramène à
+  l'écran précédent (à l'accueil si la fiche a été ouverte depuis un lien).
+- Lecteur plein écran : le titre a la même taille et la même couleur que l'artiste (gris, 17 px).
+
 ## [1.85.19](https://github.com/djkix/mp3-scene/compare/v1.85.18...v1.85.19) (2026-11-28)
 
 ### Résumé

@@ -94,7 +94,11 @@ function header(rel) {
   if (rel.tracks[0]) api(`/tracks/${rel.tracks[0].id}/tech`)
     .then((d) => info.paint({ sample_rate: d.sample_rate })).catch(() => {}); // facultatif
   return el('header', { class: 'detail-head' },
-    el('h1', { class: 'detail-name' }, rel.set_name || relName(rel.name)),
+    // mobile : retour à l'écran précédent (sans historique, ouverte depuis un lien : l'accueil)
+    el('div', { class: 'detail-title' },
+      el('button', { type: 'button', class: 'icon detail-back', 'data-ico': 'back', title: t('Retour'), 'aria-label': t('Retour'),
+        onclick: () => { if (history.length > 1) history.back(); else location.hash = '#/'; } }),
+      el('h1', { class: 'detail-name' }, rel.set_name || relName(rel.name))),
     rel.set_name ? el('p', { class: 'detail-set muted' }, t('Set du dossier'), ' ', el('a', { href: relHref(rel.name, rel.id) }, relName(rel.name))) : null,
     el('div', { class: 'detail-top' },
       // pochette facultative : sans image (404), le lien disparaît
