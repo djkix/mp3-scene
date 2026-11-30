@@ -140,6 +140,34 @@ def test_share(client, user_client, admin_client, library, settings):
     assert user_client.delete(f"/api/shares/{mine[1]['id']}").status_code == 204
     assert client.get(f"/s/{token}").status_code == 404 and client.get(f"/s/{token}/track/{tid}").status_code == 404
     assert len(user_client.get("/api/shares").json()) == 1
+    # morceau seul : sa page a l'aperçu (nom, pochette) ; la visite du robot d'aperçu n'est pas comptée
+    turl = user_client.post("/api/share", json={"kind": "track", "id": tid}).json()["url"]
+    ttoken = turl.rsplit("/", 1)[-1]
+    page = client.get(f"/s/{ttoken}").text
+    assert 'property="og:title" content="' in page and f'content="{turl}/cover"' in page
+    assert [t["id"] for t in client.get(f"/s/{ttoken}/info").json()["tracks"]] == [tid]
+    assert client.get(f"/s/{ttoken}/track/{tid}").status_code == 200 and client.get(f"/s/{ttoken}/track/{other}").status_code == 404
+    assert client.get(f"/s/{ttoken}/cover").status_code in (200, 404) and client.get(f"/s/{bad}/cover").status_code == 404
+    assert user_client.get("/api/shares").json()[0]["kind"] == "track" and user_client.get("/api/shares").json()[0]["opens"] == 1
+    assert user_client.post("/api/share", json={"kind": "track", "id": 99999}).status_code == 404
+
+
+def test_old_shares_table_accepts_tracks(tmp_path):
+    import sqlite3
+    from app import db as _db
+    _db.init(tmp_path)
+    c = sqlite3.connect(tmp_path / "mp3scene.db")
+    c.execute("DROP TABLE shares")
+    c.execute("CREATE TABLE shares(id INTEGER PRIMARY KEY, token TEXT UNIQUE NOT NULL, user_id INTEGER NOT NULL REFERENCES users"
+              " ON DELETE CASCADE, kind TEXT NOT NULL CHECK(kind IN ('r','p')), item_id INTEGER NOT NULL, created_at REAL NOT NULL,"
+              " expires_at REAL NOT NULL, opens INTEGER NOT NULL DEFAULT 0)")
+    c.execute("INSERT INTO users(id, username, password_hash, role) VALUES (1, 'u', 'x', 'user')")
+    c.execute("INSERT INTO shares(token, user_id, kind, item_id, created_at, expires_at) VALUES ('a', 1, 'r', 1, 0, 9)")
+    c.commit(); c.close()
+    _db.init(tmp_path)
+    c = _db.connect(tmp_path)
+    c.execute("INSERT INTO shares(token, user_id, kind, item_id, created_at, expires_at) VALUES ('b', 1, 't', 1, 0, 9)")
+    assert [r[0] for r in c.execute("SELECT token FROM shares ORDER BY id")] == ["a", "b"]
 
 
 def test_admin_library_and_quality(user_client, admin_client, library):

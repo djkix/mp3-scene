@@ -349,6 +349,7 @@ export const EN = {
   'Chapitre précédent': 'Previous chapter',
   'Diffuser avec AirPlay': 'Stream with AirPlay',
   'Retour': 'Back',
+  'Partager la piste': 'Share track',
   'Diffusion AirPlay': 'Streaming via AirPlay',
   'Chapitre suivant': 'Next chapter',
   'Chapitres': 'Chapters',

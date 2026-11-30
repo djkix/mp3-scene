@@ -43,6 +43,14 @@ def init(data_dir: Path) -> None:
             conn.execute("UPDATE releases SET has_cover=NULL WHERE has_cover=0")  # image cherchée aussi dans les pistes suivantes
         if "dupes_checked" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:  # 1.85.3, voir scanner
             conn.execute("ALTER TABLE scan_state ADD COLUMN dupes_checked INTEGER")
+        # 1.85.21 : partage d'un morceau seul (kind 't') ; la contrainte CHECK ne se modifie qu'en recréant la table
+        if "'t'" not in conn.execute("SELECT sql FROM sqlite_master WHERE name='shares'").fetchone()[0]:
+            sql = SCHEMA.read_text(encoding="utf-8")
+            start = sql.index("CREATE TABLE IF NOT EXISTS shares(")
+            conn.execute("ALTER TABLE shares RENAME TO shares_old")
+            conn.execute(sql[start:sql.index(";", start)])
+            conn.execute("INSERT INTO shares SELECT * FROM shares_old")
+            conn.execute("DROP TABLE shares_old")
         # 1.85.16 : release qui a un sous-dossier « Bonus » relistée une fois, pour qu'il devienne son disque suivant
         if "bonus_discs" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
             conn.execute("ALTER TABLE scan_state ADD COLUMN bonus_discs INTEGER")

@@ -4,6 +4,19 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.21](https://github.com/djkix/mp3-scene/compare/v1.85.20...v1.85.21) (2026-11-30)
+
+### Résumé
+
+**Partage par WhatsApp : feuille de partage du téléphone, aperçu avec la pochette, morceau seul.**
+
+- Sur téléphone, « Partager » ouvre la feuille de partage du système (WhatsApp, Messages…) avec le nom de la release ;
+  sur ordinateur, le lien est copié comme avant.
+- Aperçu du lien dans WhatsApp et les messageries : nom, « Écouter sur Mp3 Scene » et pochette (celle du premier morceau
+  pour une playlist). La page publique affiche aussi la pochette ; la visite du robot d'aperçu n'est pas comptée.
+- Chaque piste d'une fiche a son bouton « Partager » (sur mobile aussi) : la page publique ne propose que ce morceau,
+  prêt à être lu. La table des partages est recréée une fois au démarrage pour accepter ce nouveau type.
+
 ## [1.85.20](https://github.com/djkix/mp3-scene/compare/v1.85.19...v1.85.20) (2026-11-30)
 
 ### Résumé

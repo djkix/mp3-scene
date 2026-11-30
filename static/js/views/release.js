@@ -117,7 +117,7 @@ function header(rel) {
         fav,
         offlineButton(rel),
         el('a', { class: 'btn', 'data-ico': 'download', href: `/api/releases/${rel.id}/zip`, download: '' }, t('Télécharger (zip)')),
-        shareButton('release', rel.id))),
+        shareButton('release', rel.id, relName(rel.name)))),
       el('div', { class: 'detail-tools bar-group' },
         // logos dessinés dans la feuille de style (aucune image chargée depuis ces sites)
         ...[['Discogs', 'https://www.discogs.com/search/?type=release&q=', query(rel)], ['Beatport', 'https://www.beatport.com/search?q=', query(rel)],
@@ -297,7 +297,7 @@ function trackTable(rel) {
   const hasBpm = rel.tracks.some((x) => x.bpm); // colonne BPM (et tonalité) seulement si une piste en a un
   rel.tracks.forEach((tk, i) => {
     if (rel.tracks.some((x) => x.disc !== rel.tracks[0].disc) && tk.disc !== disc) {
-      rows.push(el('tr', { class: 'disc' }, el('th', { scope: 'rowgroup', colspan: hasBpm ? 9 : 8 }, `CD ${tk.disc}`)));
+      rows.push(el('tr', { class: 'disc' }, el('th', { scope: 'rowgroup', colspan: hasBpm ? 10 : 9 }, `CD ${tk.disc}`)));
     }
     disc = tk.disc;
     const label = tk.title ? (tk.artist ? `${tk.artist} - ${tk.title}` : tk.title) : tk.filename;
@@ -312,6 +312,7 @@ function trackTable(rel) {
     hasBpm && el('td', { class: 'num col-bitrate' }, tk.bpm ? [String(Math.round(tk.bpm)), tk.key].filter(Boolean).join(' · ') : '—'),
     el('td', { class: 'col-pl' }, addButton({ track_ids: [tk.id] }, null, [tk])),
     el('td', { class: 'col-fav' }, favButton(tk, 'track')),
+    el('td', { class: 'col-share' }, shareButton('track', tk.id, label, true)),
     el('td', { class: 'col-bitrate' }, el('a', { class: 'icon', href: `/api/tracks/${tk.id}/stream?download=1`, download: '',
       title: t('Télécharger la piste'), 'aria-label': t('Télécharger {0}', tk.filename) }, '⤓'))));
   });
@@ -319,7 +320,7 @@ function trackTable(rel) {
   return el('div', { class: 'table-wrap' }, el('table', { class: 'tracks' },
     el('thead', {}, el('tr', {}, th(t('N°'), 'num'), th(t('Artiste - Titre')), th(t('Durée'), 'num'), th(t('Débit'), 'num col-bitrate'),
       th(t('Genre'), 'num col-bitrate'), hasBpm && th('BPM', 'num col-bitrate'),
-      th(t('Playlist'), 'num col-pl'), th(t('Favori'), 'num col-fav'), th(t('Télécharger (MP3)'), 'num col-bitrate'))),
+      th(t('Playlist'), 'num col-pl'), th(t('Favori'), 'num col-fav'), th(t('Partager'), 'num col-share'), th(t('Télécharger (MP3)'), 'num col-bitrate'))),
     el('tbody', {}, rows)));
 }
 

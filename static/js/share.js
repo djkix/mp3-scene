@@ -17,15 +17,17 @@ try {
     el('span', {}, t.artist ? `${t.artist} - ${t.title}` : t.title),
     el('span', { class: 'pl-time' }, t.duration == null ? '' : fmtDuration(t.duration)))));
   let cur = -1;
-  function play(i) {
+  function play(i, start = true) {
     if (!tracks[i]) return;
     cur = i;
     rows.forEach((li, k) => li.classList.toggle('current', k === i));
     audio.src = `${base}/track/${tracks[i].id}`;
-    audio.play().catch(() => {});
+    if (start) audio.play().catch(() => {});
   }
+  play(0, false); // le bouton lecture du lecteur lance la première piste (un morceau seul : sans toucher la liste)
   audio.addEventListener('ended', () => play(cur + 1));
-  root.replaceChildren(el('h1', {}, name), audio, el('ol', { class: 'share-list' }, rows),
+  const cover = el('img', { class: 'share-cover', src: `${base}/cover`, alt: '', onerror: () => cover.remove() }); // sans pochette : rien
+  root.replaceChildren(el('h1', {}, name), cover, audio, el('ol', { class: 'share-list' }, rows),
     el('p', { class: 'status' }, tr('Partagé avec Mp3 Scene. Ce lien expire au bout de 7 jours.')));
 } catch {
   root.replaceChildren(el('p', { class: 'status', role: 'alert' }, tr('Lien de partage invalide ou expiré.')));

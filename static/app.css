@@ -795,6 +795,7 @@ dialog.pl-add .status { padding: 8px 0; min-height: 1em; }
 .pl-q-head { flex-wrap: wrap; }
 .share { margin: 0 auto; padding-top: 12px; }
 .share audio { width: 100%; margin: 8px 0; }
+.share-cover { display: block; width: min(100%, 280px); aspect-ratio: 1; object-fit: cover; margin: 8px auto; border-radius: 8px; }
 .share-list { list-style: none; margin: 0; padding: 0; }
 .share-list li { border-bottom: 1px solid var(--line); }
 .share-list li.current { box-shadow: inset 3px 0 var(--accent); }
@@ -855,7 +856,8 @@ td .actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .tracks th.col-fav { font-size: 0; }
   .tracks th.col-fav::after { content: "♥\FE0E"; font-size: 12px; }
   .tracks :is(th, td):not(.trk-title, :nth-child(2)) { width: 1%; padding-inline: 6px; white-space: nowrap; }
-  .tracks td.col-fav .icon { min-width: 36px; }
+  .tracks td.col-fav .icon, .tracks td.col-share .icon { min-width: 36px; }
+  .tracks th.col-share { font-size: 0; }
   .trk-rel { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; } /* la release sur sa propre ligne */
 }
 
