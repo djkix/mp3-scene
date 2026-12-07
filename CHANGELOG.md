@@ -4,6 +4,19 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.23](https://github.com/djkix/mp3-scene/compare/v1.85.22...v1.85.23) (2026-12-07)
+
+### Résumé
+
+**FLAC lancé sans attente ni piste sautée, paroles et visualiseur sans fond.**
+
+- Une piste FLAC ou WAV lancée (ou pas encore téléchargée d'avance) est lue telle quelle quand le navigateur sait la
+  lire : plus d'attente de sa conversion en MP3 au démarrage, ni de « 503 » pris pour une piste illisible quand une
+  autre conversion occupait le serveur (la piste 1 d'un CD sautait alors à la 2). Les pistes téléchargées d'avance
+  restent converties.
+- Paroles et visualiseur : sans fond ni bordure dans le lecteur plein écran ; panneau sans fond, légèrement flouté,
+  sur ordinateur.
+
 ## [1.85.22](https://github.com/djkix/mp3-scene/compare/v1.85.21...v1.85.22) (2026-11-30)
 
 ### Résumé

@@ -193,13 +193,18 @@ const probe = typeof Audio === 'function' ? new Audio() : null;
 // converti en MP3 par Navidrome. Pas de paroles, forme d'onde, chapitres, favoris ni historique pour elle.
 const local = (t) => !!t && !t.nd;
 export const coverOf = (t) => (t.nd ? t.cover || '' : `/api/releases/${t.release_id}/cover`);
-function streamUrl(t) {
+// `direct` : piste lue en flux (lancée, ou pas encore téléchargée d'avance). Un FLAC ou un WAV y est lu tel quel quand
+// ce navigateur sait le lire : sa conversion en MP3 se fait d'un bloc avant d'envoyer le premier octet (attente de
+// plusieurs secondes, et un 503 si une autre conversion occupe le serveur, pris pour une piste illisible et sautée).
+// Les pistes téléchargées d'avance (buffer) restent converties : l'attente y est cachée, et elles sont plus légères.
+// ponytail: la piste lancée pèse le poids du FLAC (~1 Mbit/s) ; convertir au fil de l'eau si les données mobiles gênent
+function streamUrl(t, direct = false) {
   if (t.nd) {
     const type = t.suffix === 'mp3' ? 'audio/mpeg' : NATIVE[t.suffix];
     return `/api/navidrome/stream/${encodeURIComponent(t.nd)}${type && probe?.canPlayType(type) ? '?original=1' : ''}`;
   }
   const ext = String(t.filename || '').split('.').pop().toLowerCase();
-  const type = (prefs.original || LIGHT.has(ext) || t.duration >= LONG) && NATIVE[ext];
+  const type = (prefs.original || direct || LIGHT.has(ext) || t.duration >= LONG) && NATIVE[ext];
   return `/api/tracks/${encodeURIComponent(t.id)}/stream${type && probe?.canPlayType(type) ? '?original=1' : ''}`;
 }
 
@@ -595,7 +600,7 @@ function load(play, pos = null) {
       if (loadedId !== t.id) return; // une autre piste a été chargée entre-temps
       if (b && !blobs.has(t.id)) blobs.set(t.id, URL.createObjectURL(b));
       audio.tid = t.id;
-      audio.src = blobs.get(t.id) || streamUrl(t);
+      audio.src = blobs.get(t.id) || streamUrl(t, true);
       audio.volume = vol(audio);
       if (wantPlay) start();
     });
@@ -603,7 +608,7 @@ function load(play, pos = null) {
     return tick();
   }
   audio.tid = t.id;
-  audio.src = blobs.get(t.id) || streamUrl(t);
+  audio.src = blobs.get(t.id) || streamUrl(t, true);
   audio.volume = vol(audio);
   if (play) start();
   update();
