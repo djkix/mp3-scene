@@ -33,7 +33,7 @@ DATE = "COALESCE(NULLIF(r.released_at, 0), r.added_at)"
 # artiste : tag commun s'il existe, sinon celui extrait du nom
 RELEASE_COLS = """r.id, r.name, r.path, r.category, r.added_at, """ + DATE + """ AS date, r.size, r.track_count, r.has_nfo,
   COALESCE(r.tag_artist, r.artist) AS artist, r.title, r.source, r.year, r.grp, r.genre, r.duration,
-  NULLIF(r.label, '') AS label, r.catalog, r.hidden,
+  NULLIF(r.label, '') AS label, r.catalog, r.hidden, r.hires,
   """ + BITRATE + """ AS bitrate, (f.item_id IS NOT NULL) AS favorite"""
 RELEASE_FROM = "releases r LEFT JOIN favorites f ON f.user_id=? AND f.kind='release' AND f.item_id=r.id"
 TRACK_COLS = """t.id, t.release_id, r.name AS release_name, r.source, r.grp, t.relpath, t.disc, t.size, t.title, t.artist,
@@ -76,6 +76,7 @@ def _release(row) -> dict:
     d["has_nfo"] = bool(d["has_nfo"])
     d["hidden"] = bool(d["hidden"])
     d["favorite"] = bool(d["favorite"])
+    d["hires"] = bool(d.get("hires"))
     return d
 
 
@@ -180,6 +181,7 @@ def list_releases(q: str = "", category: Many = None, genre: Many = None, grp: s
                   year: Years = None, favorites: int = Query(0, ge=0, le=1),
                   label: Many = None, sort: Sort | None = None, dir: Dir = "asc",
                   letter: str | None = Query(None, pattern="^([A-Z]|#)$"), nfo: bool = False,
+                  hires: int = Query(0, ge=0, le=1),
                   offset: int = Query(0, ge=0, le=MAX_INT), limit: int = Query(50, ge=1, le=MAX_INT),
                   user=Depends(current_user), conn=Depends(get_conn)):
     conds, params = _release_conds(category, genre, year, grp, artist, source, decade, appears, collab, label)
@@ -188,6 +190,8 @@ def list_releases(q: str = "", category: Many = None, genre: Many = None, grp: s
     elif letter:
         conds.append(f"{_INITIAL}=?")
         params.append(letter)
+    if hires:
+        conds.append("r.hires=1")
     if favorites:  # un favori reste visible même masqué
         conds.remove("r.hidden=0")
     if match := _fts_query(q):

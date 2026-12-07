@@ -78,6 +78,7 @@ export function row(rel, pick = null, onPick = () => {}) {
       onchange: (e) => { if (e.target.checked) pick.add(rel.id); else pick.delete(rel.id); onPick(); } }),
     rel.hidden ? el('span', { class: 'new' }, tr('masquée')) : null,
     el('span', { class: 'rel-title' }, relName(rel.name)),
+    rel.hires ? el('b', { class: 'hires', title: tr('Plus de 16 bits ou de 48 kHz') }, 'Hi-Res') : null,
     // apparitions d'un artiste : ses pistes dans cette release (trois au plus), comme le chapitre d'un mix
     rel.by?.length ? el('small', { class: 'trk-chapter' }, `↳ ${rel.by.slice(0, 3).map((x) => `${rel.by_artist} - ${x}`).join(' · ')}${rel.by.length > 3 ? ' …' : ''}`) : null),
   // même ordre que HEAD ; sur mobile, .rel-info devient une ligne de détails sous le nom
@@ -228,6 +229,7 @@ export function render(container, params) {
   const list = el('div');
   const inTracks = q && params.in === 'tracks';
   const inNfo = q && params.in === 'nfo'; // recherche dans le texte des NFO plutôt que dans le nom des releases
+  const hires = !inTracks && params.hires === '1'; // releases Hi-Res seules (pas sur l'onglet Pistes)
   const tab = (label, on, hash) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(on),
     onclick: () => { location.hash = hash; } }, label);
   // les deux onglets de la recherche partagent les mêmes filtres, qui suivent quand on passe de l'un à l'autre
@@ -258,7 +260,7 @@ export function render(container, params) {
   }).catch(() => {}); // facultatif
 
   function setFilter(name, value) {
-    const next = { q, in: inTracks ? 'tracks' : inNfo ? 'nfo' : '', category, genre, year, source, letter, bpm_min: params.bpm_min, bpm_max: params.bpm_max, ...pin?.extra, ...(name ? { [name]: value } : { category: '', genre: '', year: '', source: '' }) };
+    const next = { q, in: inTracks ? 'tracks' : inNfo ? 'nfo' : '', category, genre, year, source, letter, hires: hires ? '1' : '', bpm_min: params.bpm_min, bpm_max: params.bpm_max, ...pin?.extra, ...(name ? { [name]: value } : { category: '', genre: '', year: '', source: '', hires: '' }) };
     const qs = Object.entries(next).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
     location.hash = (pin ? pin.base : params.base || (q ? '#/search' : '#/')) + (qs ? '?' + qs : ''); // nouvelle entrée d'historique, pagination remise à zéro
   }
@@ -274,7 +276,9 @@ export function render(container, params) {
       // sur la page d'un genre d'Explorer, le filtre Genres n'a pas lieu d'être
       ...(pin?.key === 'genre' ? [] : [multi(tr('Genre'), tr('Genres'), 'genre', f.genres, genre, setFilter)]), yearSelect(f, year, setFilter, multi),
       multi(tr('Source'), tr('Sources'), 'source', f.sources, source, setFilter),
-      ...(category || genre || year || source ? [el('button', { type: 'button', class: 'reset', onclick: () => setFilter() }, tr('Réinitialiser'))] : []),
+      ...(inTracks ? [] : [el('button', { type: 'button', class: 'hires-filter', 'aria-pressed': String(hires), title: tr('Plus de 16 bits ou de 48 kHz'),
+        onclick: () => setFilter('hires', hires ? '' : '1') }, 'Hi-Res')]),
+      ...(category || genre || year || source || hires ? [el('button', { type: 'button', class: 'reset', onclick: () => setFilter() }, tr('Réinitialiser'))] : []),
       // favoris : une playlist intelligente ne retient pas ce filtre, elle ne serait pas ce qui est affiché
       ...(q || pin?.key === 'favorites' || !Object.values(filters).some((v) => v.length) ? [] : [smart]), ...(sel ? [sel.button] : []));
   }).catch(() => {});
@@ -319,6 +323,7 @@ export function render(container, params) {
   }
 
   const query = toQuery({ q, ...(inNfo && { nfo: 1 }) });
+  if (hires) query.set('hires', 1);
   if (inTracks) for (const k of ['bpm_min', 'bpm_max']) if (Number(params[k]) > 0) query.set(k, Number(params[k]));
   // onglet Pistes de la recherche : mêmes filtres, appliqués à la release de chaque piste
   // onglet Pistes : en-têtes cliquables ; sans tri choisi, par titre puis par artiste
@@ -330,7 +335,7 @@ export function render(container, params) {
   }, { empty: params.empty || tr('Aucun résultat'), // un artiste : ses albums d'abord, puis ses singles, ses compilations et ses lives, chaque groupe par nom
     // page d'un artiste, d'un label, d'un groupe, d'un genre, recherche : albums d'abord, puis singles, compilations,
     // live, chaque groupe par nom ; derniers ajouts par date d'ajout
-    sort: q || pin ? ['kind', 'asc'] : category || genre || year || source ? ['name', 'asc'] : ['added', 'desc'],
+    sort: q || pin ? ['kind', 'asc'] : category || genre || year || source || hires ? ['name', 'asc'] : ['added', 'desc'],
     pick: sel?.pick, onPick: sel?.onPick,
     // nombre de releases de l'artiste par catégorie, pour ses intertitres (les filtres Catégorie et Source n'y sont
     // pas : sans nombre plutôt qu'un nombre faux)

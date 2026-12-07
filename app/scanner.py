@@ -447,7 +447,7 @@ class _Watched:
 
 
 def _read_tags(path):
-    """(titre, artiste, genre, durée, débit, BPM, tonalité, année) du fichier, champs None s'il n'est pas lisible.
+    """(titre, artiste, genre, durée, débit, BPM, tonalité, année, fréquence, bits) du fichier, champs None s'il n'est pas lisible.
 
     Lève OSError si le fichier ne peut pas être lu (absent, NFS indisponible) : la piste reste à lire."""
     with security.open_regular(path) as raw:  # lecture seule, sans suivre de lien symbolique
@@ -459,11 +459,12 @@ def _read_tags(path):
         if f.error is not None:  # erreur d'E/S, quoi que mutagen en ait fait (avalée, enveloppée…)
             raise f.error
     if m is None:
-        return None, None, None, None, None, None, None, None
+        return None, None, None, None, None, None, None, None, None, None
     info = getattr(m, "info", None)
     return (_first(m.tags, "title"), unwrap(_first(m.tags, "artist")), genres.normalize(_first(m.tags, "genre")),
             getattr(info, "length", None), getattr(info, "bitrate", None), _bpm(_first(m.tags, "bpm")),
-            _first(m.tags, "initialkey"), _year(_first(m.tags, "date") or _first(m.tags, "originaldate")))
+            _first(m.tags, "initialkey"), _year(_first(m.tags, "date") or _first(m.tags, "originaldate")),
+            getattr(info, "sample_rate", None), getattr(info, "bits_per_sample", None))
 
 
 def _year(v):
@@ -488,6 +489,8 @@ def _aggregate(conn, rids):
             "UPDATE releases SET tags_done=1,"
             " genre=(SELECT genre FROM tracks WHERE release_id=:r ORDER BY disc, relpath LIMIT 1),"
             " duration=(SELECT sum(duration) FROM tracks WHERE release_id=:r),"
+            # Hi-Res : une piste au moins au-delà de la qualité CD (plus de 16 bits ou de 48 kHz)
+            " hires=(SELECT COALESCE(MAX(bits > 16 OR sample_rate > 48000), 0) FROM tracks WHERE release_id=:r),"
             " tag_artist=(SELECT CASE WHEN count(DISTINCT artist)=1 AND count(artist)=count(*) THEN max(artist) END"
             "  FROM tracks WHERE release_id=:r),"
             # sans année dans le nom (album du web…), la plus fréquente dans les tags de ses pistes
@@ -522,7 +525,8 @@ def _scan_tags(conn, root, should_stop):
                 gone.add(t["release_id"])
             except OSError as e:
                 log.warning("piste illisible, relue au prochain scan : %s/%s (%s)", t["path"], t["relpath"], e)
-        conn.executemany("UPDATE tracks SET title=?, artist=?, genre=?, duration=?, bitrate=?, bpm=?, key=?, year=?, tags_read=1"
+        conn.executemany("UPDATE tracks SET title=?, artist=?, genre=?, duration=?, bitrate=?, bpm=?, key=?, year=?,"
+                         " sample_rate=?, bits=?, tags_read=1"
                          " WHERE id=?", done)
         relist(conn, gone)
         read += len(done)

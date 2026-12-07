@@ -19,11 +19,13 @@ import mutagen
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from mutagen.id3 import ID3
-from PIL import Image
+from PIL import Image, ImageFile
 
 # images de la bibliothèque ou d'Internet, non fiables : au-delà de 40 Mpx, refusées (une « bombe » de 8 Mo peut faire
 # 170 Mpx et occuper 500 Mo de mémoire au décodage)
 Image.MAX_IMAGE_PIXELS = 25_000_000
+# pochette au téléchargement incomplet (fin du JPEG manquante) : décodée quand même, comme le font les navigateurs
+ImageFile.LOAD_TRUNCATED_IMAGES = True
 DECODE = threading.BoundedSemaphore(2)  # deux décodages d'image à la fois au plus : la mémoire reste bornée
 warnings.simplefilter("error", Image.DecompressionBombWarning)
 IMAGE_ERRORS = (ValueError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning)

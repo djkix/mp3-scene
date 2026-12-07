@@ -23,7 +23,7 @@ const ms = 'mediaSession' in navigator ? navigator.mediaSession : null;
 const mobile = matchMedia('(max-width: 699px)');
 
 export const player = {
-  queue: new Queue(), get audio() { return audio; }, events: new EventTarget(),
+  queue: new Queue(), get audio() { return audio; }, get position() { return position(); }, events: new EventTarget(),
   playTracks, toggle, next, prev, seek, setVolume, jump, remove, clear, reset,
   attach, detach, refresh, tick, flash, pull, enqueue, move, radio,
 };
@@ -415,7 +415,7 @@ let stage = null; // 'lyrics' | 'viz' | null
 let vizOn = false, raf = 0;
 let lyr = { id: null };
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const parseLrc = (s) => s.split('\n').map((l) => /^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/.exec(l.trim())).filter(Boolean)
+export const parseLrc = (s) => s.split('\n').map((l) => /^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/.exec(l.trim())).filter(Boolean)
   .map((m) => ({ t: +m[1] * 60 + +m[2], text: m[3].trim() }));
 const stageMsg = (text) => el('p', { class: 'pl-st-msg' }, text);
 
@@ -1096,15 +1096,16 @@ function update() {
       if (local(t)) api(`/tracks/${t.id}/tech`).then((r) => { if (tech.id === t.id) { tech.d = r; update(); } }).catch(() => {}); // facultatif
     }
     // un pictogramme devant chaque information (data-ico : masque dessiné en CSS)
-    const meta = !t ? [] : [t.grp && el('span', { class: 'chip', 'data-ico': 'users' }, t.grp),
-      t.source && el('span', { class: 'chip src', 'data-ico': 'disc' }, t.source),
-      t.bitrate && el('span', { 'data-ico': 'gauge' }, `${Math.round(t.bitrate / 1000)} KBPS`),
+    const meta = !t ? [] : [t.bitrate && el('span', { 'data-ico': 'gauge' }, `${Math.round(t.bitrate / 1000)} KBPS`),
       d?.sample_rate && el('span', { 'data-ico': 'sine' }, `${(d.sample_rate / 1000).toLocaleString()} KHZ`),
       /\.\w+$/.test(t.filename || '') && el('span', { 'data-ico': 'note' }, t.filename.split('.').pop().toUpperCase())].filter(Boolean);
     ui.meta.replaceChildren(...meta.flatMap((x, i) => (i ? [el('span', { class: 'sep', 'aria-hidden': 'true' }, '·'), x] : [x])));
-    // dessous, centrés : genre et catégorie de la release, chacun mène à sa page (et referme le plein écran)
+    // au-dessus, centrés : groupe, source, genre et catégorie de la release, chacun mène à sa page (et referme le plein écran)
     const go = () => expand(false);
-    ui.tags.replaceChildren(...[d?.genre && el('a', { class: 'chip', 'data-ico': 'tag', href: `#/genres/${encodeURIComponent(d.genre)}`, onclick: go }, d.genre),
+    const nd = !local(t); // piste de Navidrome : pas de page de groupe ni de source dans la bibliothèque
+    ui.tags.replaceChildren(...[t?.grp && !nd && el('a', { class: 'chip', 'data-ico': 'users', href: `#/groups/${encodeURIComponent(t.grp)}`, onclick: go }, t.grp),
+      t?.source && !nd && el('a', { class: 'chip src', 'data-ico': 'disc', href: `#/?source=${encodeURIComponent(t.source)}`, onclick: go }, t.source),
+      d?.genre && el('a', { class: 'chip', 'data-ico': 'tag', href: `#/genres/${encodeURIComponent(d.genre)}`, onclick: go }, d.genre),
       d?.category && el('a', { class: 'chip', 'data-ico': 'folder', href: `#/categories?category=${encodeURIComponent(d.category)}`, onclick: go }, catLabel(d.category))].filter(Boolean));
     ui.fav.hidden = !!t?.nd; // pas de favori pour une piste de Navidrome
     ui.fav.textContent = t?.favorite ? '♥︎' : '♡︎';
@@ -1268,7 +1269,7 @@ export function initPlayer(footer) {
   footer.replaceChildren(ui.panel, ui.msg, progress,
     el('div', { class: 'pl-bar' },
       el('div', { class: 'pl-top' }, ui.collapse, el('span', { class: 'pl-now' }, tr('En cours de lecture')), ui.doc),
-      el('div', { class: 'pl-info' }, ui.cover, ui.stage, ui.title, ui.artist, ui.rel, ui.meta, ui.tags, ui.cast),
+      el('div', { class: 'pl-info' }, ui.cover, ui.stage, ui.title, ui.artist, ui.rel, ui.tags, ui.meta, ui.cast),
       el('div', { class: 'pl-controls' },
         ui.shuffle,
         iconBtn('pl-prev', '', tr('Précédent'), () => player.prev(), 'prev'),

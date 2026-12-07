@@ -6,10 +6,11 @@
 import { api } from '../api.js';
 import { el, relName } from '../dom.js';
 import { t as tr, locale } from '../i18n.js';
-import { coverOf, player } from '../player.js';
+import { coverOf, parseLrc, player } from '../player.js';
 import { Queue } from '../queue.js';
 
 const name = (t) => (t.title ? t.title : t.filename || '');
+const KARAOKE = 'mp3scene.party.karaoke';
 
 export function render(container) {
   const cover = el('img', { class: 'party-cover', alt: '' });
@@ -20,9 +21,18 @@ export function render(container) {
     if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {});
   } }, tr('Plein écran'));
   const quit = el('a', { class: 'party-btn', href: '#/' }, tr('Quitter'));
+  // karaoké : paroles minutées du morceau joué ici, en très grand, la ligne en cours en évidence (choix retenu)
+  let karaoke = localStorage.getItem(KARAOKE) === '1';
+  const kbtn = el('button', { type: 'button', class: 'party-btn', 'aria-pressed': String(karaoke), onclick: () => {
+    karaoke = !karaoke;
+    kbtn.setAttribute('aria-pressed', String(karaoke));
+    try { localStorage.setItem(KARAOKE, karaoke ? '1' : '0'); } catch { /* navigation privée */ }
+    sing();
+  } }, tr('Karaoké'));
+  const lyrics = el('ol', { class: 'party-lyrics', 'aria-live': 'off', hidden: true });
   const now = el('div', { class: 'party-now' }, cover, el('div', { class: 'party-text' }, title, artist, rel,
-    sub, next));
-  container.replaceChildren(el('div', { class: 'party' }, el('div', { class: 'party-bar' }, clock, full, quit), idle, now));
+    sub, next, lyrics));
+  container.replaceChildren(el('div', { class: 'party' }, el('div', { class: 'party-bar' }, clock, kbtn, full, quit), idle, now));
   document.body.classList.add('party-on');
 
   let shown = null;
@@ -46,6 +56,40 @@ export function render(container) {
     rel.textContent = relName(t.release_name);
     sub.hidden = !coming.length;
     next.replaceChildren(...coming.map((x) => el('li', {}, x.artist ? `${x.artist} - ${name(x)}` : name(x))));
+    sing();
+  }
+  // ponytail: seulement pour ce qui joue sur cet appareil ; l'état d'un autre appareil n'arrive que toutes les 10 s,
+  // trop peu pour suivre les lignes. Une synchro fine passerait par une position horodatée envoyée plus souvent.
+  let lyr = { id: null, lines: null, at: -2 };
+  function sing() {
+    const t = player.queue.current();
+    const here = karaoke && t && !t.nd && !player.audio.paused;
+    if (here && lyr.id !== t.id) {
+      lyr = { id: t.id, lines: null, at: -2 };
+      api(`/tracks/${t.id}/lyrics`).then((r) => {
+        if (lyr.id !== t.id || !r.synced) return;
+        if (t.duration && r.duration && Math.abs(t.duration - r.duration) > 8) return; // autre version : décalée
+        lyr.lines = parseLrc(r.synced).filter((l) => l.text);
+        lyrics.replaceChildren(...lyr.lines.map((l) => el('li', {}, l.text)));
+        sing();
+      }).catch(() => {});
+    }
+    const on = here && lyr.id === t.id && !!lyr.lines?.length;
+    lyrics.hidden = !on;
+    sub.hidden = on || !next.children.length;
+    next.hidden = on;
+    now.classList.toggle('singing', on);
+    if (!on) return;
+    const pos = player.position;
+    let i = -1;
+    while (i + 1 < lyr.lines.length && lyr.lines[i + 1].t <= pos + 0.3) i++;
+    if (i === lyr.at) return;
+    lyrics.children[lyr.at]?.classList.remove('now');
+    lyr.at = i;
+    const row = lyrics.children[i];
+    row?.classList.add('now');
+    // la ligne en cours au tiers de la zone ; les suivantes dessous
+    lyrics.scrollTo({ top: row ? row.offsetTop - lyrics.clientHeight / 3 : 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
   // ce qui joue sur cet appareil d'abord, sinon le dernier état envoyé par un autre
   async function refresh() {
@@ -59,7 +103,7 @@ export function render(container) {
   let dead = false;
   tick();
   refresh();
-  const timers = [setInterval(refresh, 5000), setInterval(tick, 10000)];
+  const timers = [setInterval(refresh, 5000), setInterval(tick, 10000), setInterval(sing, 250)];
   const onChange = () => refresh();
   player.events.addEventListener('change', onChange);
   return () => {

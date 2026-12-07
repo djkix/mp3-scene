@@ -340,3 +340,14 @@ def test_extra_music_folders_are_scanned_played_and_read(user_client, settings, 
     assert conn.execute("SELECT COUNT(*) FROM releases WHERE path LIKE '05.Web Albums/%'").fetchone()[0] == 1
     settings.extra_roots = {}  # dossier supplémentaire retiré de la configuration : plus rien n'y est lu
     assert user_client.get(f"/api/tracks/{tid}/stream").status_code == 404
+
+
+def test_thumb_from_truncated_jpeg(user_client, settings, library):
+    import io
+    from PIL import Image
+    a = user_client.get("/api/releases", params={"q": "ibanez"}).json()["items"][0]["id"]
+    buf = io.BytesIO()
+    Image.effect_noise((600, 600), 80).convert("RGB").save(buf, "JPEG")
+    (settings.music_root / A / "cover.jpg").write_bytes(buf.getvalue()[: len(buf.getvalue()) * 2 // 3])  # téléchargement incomplet
+    r = user_client.get(f"/api/releases/{a}/thumb")
+    assert r.status_code == 200 and Image.open(io.BytesIO(r.content)).size == (128, 128)

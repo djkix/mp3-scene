@@ -4,6 +4,22 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.24](https://github.com/djkix/mp3-scene/compare/v1.85.23...v1.85.24) (2026-12-07)
+
+### Résumé
+
+**Hi-Res, karaoké en mode soirée, lecteur plein écran réorganisé, vignettes des pochettes tronquées.**
+
+- Hi-Res : une release dont une piste dépasse 16 bits ou 48 kHz porte un badge « Hi-Res » dans les listes et sur la
+  ligne Format de sa fiche ; un bouton « Hi-Res » de la barre de filtres n'affiche qu'elles. Fréquence et résolution
+  sont lues avec les tags : les pistes sans perte sont relues une fois au prochain scan.
+- Mode soirée : bouton « Karaoké », les paroles minutées du morceau joué sur cet appareil en très grand, la ligne en
+  cours en évidence.
+- Lecteur plein écran : artiste et titre en blanc ; groupe, source, genre et catégorie (tous cliquables) au-dessus,
+  débit, fréquence et format dessous.
+- Vignettes : une pochette au téléchargement incomplet (JPEG tronqué) donne quand même sa vignette ; les vignettes
+  retenues « sans pochette » sont refaites une fois.
+
 ## [1.85.23](https://github.com/djkix/mp3-scene/compare/v1.85.22...v1.85.23) (2026-12-07)
 
 ### Résumé

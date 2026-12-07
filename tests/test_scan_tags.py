@@ -275,3 +275,22 @@ def test_cover_found_in_the_tags_of_a_later_track(music, make_mp3):
     tags.add(APIC(encoding=3, mime="image/jpeg", type=3, data=b"\xff\xd8jpeg"))
     tags.save()
     assert sc._has_cover(music, "S/Album", ["01.mp3", "02.mp3"])  # la première piste n'en a pas, la deuxième si
+
+
+def test_hires_release_from_24bit_track(conn, music, make_mp3):
+    import wave
+    d = release(music, make_mp3, ("01-a.mp3", {}))
+    with wave.open(str(d / "02-b.wav"), "wb") as w:  # 24 bits / 96 kHz, une fraction de seconde
+        w.setnchannels(2); w.setsampwidth(3); w.setframerate(96000); w.writeframes(b"\0" * 6 * 9600)
+    scan_structure(conn, music, now=1.0)
+    scan_tags(conn, music)
+    t = conn.execute("SELECT sample_rate, bits FROM tracks WHERE relpath LIKE '%.wav'").fetchone()
+    assert (t["sample_rate"], t["bits"]) == (96000, 24)
+    assert conn.execute("SELECT hires FROM releases").fetchone()[0] == 1
+
+
+def test_cd_quality_is_not_hires(conn, music, make_mp3):
+    release(music, make_mp3, ("01-a.mp3", {}))
+    scan_structure(conn, music, now=1.0)
+    scan_tags(conn, music)
+    assert conn.execute("SELECT hires FROM releases").fetchone()[0] == 0

@@ -43,6 +43,17 @@ def init(data_dir: Path) -> None:
             conn.execute("UPDATE releases SET has_cover=NULL WHERE has_cover=0")  # image cherchée aussi dans les pistes suivantes
         if "dupes_checked" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:  # 1.85.3, voir scanner
             conn.execute("ALTER TABLE scan_state ADD COLUMN dupes_checked INTEGER")
+        # 1.85.24 : fréquence et résolution des pistes lues avec les tags ; les pistes sans perte (pas les MP3, jamais
+        # Hi-Res) sont relues une fois au prochain scan pour repérer les releases Hi-Res
+        if "hires_read" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
+            conn.execute("ALTER TABLE scan_state ADD COLUMN hires_read INTEGER")
+            conn.execute("UPDATE tracks SET tags_read=0 WHERE lower(relpath) NOT LIKE '%.mp3'")
+        # 1.85.24 : les pochettes tronquées sont lues ; les vignettes retenues vides (« pas de pochette ») sont refaites
+        if "thumbs_retry" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
+            conn.execute("ALTER TABLE scan_state ADD COLUMN thumbs_retry INTEGER")
+            for p in (data_dir / "thumbs").glob("*.jpg"):
+                if p.stat().st_size == 0:
+                    p.unlink(missing_ok=True)
         # 1.85.21 : partage d'un morceau seul (kind 't') ; la contrainte CHECK ne se modifie qu'en recréant la table
         if "'t'" not in conn.execute("SELECT sql FROM sqlite_master WHERE name='shares'").fetchone()[0]:
             sql = SCHEMA.read_text(encoding="utf-8")
@@ -94,7 +105,9 @@ def init(data_dir: Path) -> None:
                                  ("tracks", "bpm", "REAL"), ("tracks", "key", "TEXT"),  # ajoutées en 1.61.0
                                  ("releases", "nfo_indexed", "INTEGER"),  # NULL : texte du NFO pas encore indexé (1.65.0)
                                  ("waveforms", "loudness", "REAL"),  # volume moyen, 1.79.0
-                                 ("tracks", "year", "INTEGER")):  # année des tags, 1.83.0
+                                 ("tracks", "year", "INTEGER"),  # année des tags, 1.83.0
+                                 ("tracks", "sample_rate", "INTEGER"), ("tracks", "bits", "INTEGER"),  # 1.85.24
+                                 ("releases", "hires", "INTEGER NOT NULL DEFAULT 0")):
             if col not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
         classify(conn)  # données rangées par une version antérieure : mêmes règles que le scanner d'aujourd'hui
