@@ -11,6 +11,10 @@ SCHEMA = Path(__file__).with_name("schema.sql")
 VERSION = 1  # PRAGMA user_version ; à incrémenter avec une migration si le schéma change
 
 
+# release Hi-Res : une piste FLAC ou WAV (sans perte), ou au-delà de la qualité CD (plus de 16 bits ou de 48 kHz)
+HIRES_SQL = ("SELECT COALESCE(MAX(lower(relpath) LIKE '%.flac' OR lower(relpath) LIKE '%.wav' OR bits > 16"
+             " OR sample_rate > 48000), 0) FROM tracks WHERE release_id={}")
+
 def init(data_dir: Path) -> None:
     """Crée le répertoire, la base et le schéma. Appelé une fois au démarrage, avant tout `connect`."""
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -48,6 +52,11 @@ def init(data_dir: Path) -> None:
         if "hires_read" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
             conn.execute("ALTER TABLE scan_state ADD COLUMN hires_read INTEGER")
             conn.execute("UPDATE tracks SET tags_read=0 WHERE lower(relpath) NOT LIKE '%.mp3'")
+        # 1.85.25 : les releases FLAC et WAV sont Hi-Res aussi
+        if "hires_lossless" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
+            conn.execute("ALTER TABLE scan_state ADD COLUMN hires_lossless INTEGER")
+            if "hires" in {r[1] for r in conn.execute("PRAGMA table_info(releases)")}:  # sinon, ajoutée plus bas à 0
+                conn.execute("UPDATE releases SET hires=(" + HIRES_SQL.format("releases.id") + ")")
         # 1.85.24 : les pochettes tronquées sont lues ; les vignettes retenues vides (« pas de pochette ») sont refaites
         if "thumbs_retry" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
             conn.execute("ALTER TABLE scan_state ADD COLUMN thumbs_retry INTEGER")

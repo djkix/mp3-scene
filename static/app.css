@@ -1107,3 +1107,15 @@ body.car-on #view { max-width: none; padding: 0; margin: 0; }
 .car-play { background: var(--accent); border-color: var(--accent); color: #000; }
 .car-fav { height: 72px; font-size: 32px; }
 .car-fav[aria-pressed="true"] { color: var(--accent-text); }
+/* mini-lecteur flottant (fenêtre Picture-in-Picture de mini.js) */
+[data-ico="pip"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Crect x='12' y='12' width='7' height='5' fill='%23000'/%3E%3C/svg%3E"); }
+body.mini { margin: 0; height: 100vh; display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; gap: 0 12px;
+  padding: 10px 12px 0; box-sizing: border-box; overflow: hidden; background: var(--bg); color: var(--fg); }
+.mini-cover { height: calc(100vh - 24px); aspect-ratio: 1; object-fit: cover; border-radius: 6px; grid-row: 1; }
+.mini-text { display: flex; flex-direction: column; justify-content: center; min-width: 0; gap: 2px; }
+.mini-title, .mini-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-artist { color: var(--muted); font-size: .9em; }
+.mini-controls { display: flex; gap: 6px; margin-top: 4px; }
+.mini-controls button[data-ico]::before { width: 20px; height: 20px; }
+.mini-progress { grid-column: 1 / -1; height: 3px; margin: 8px -12px 0; background: var(--line); }
+.mini-progress span { display: block; height: 100%; background: var(--accent); }

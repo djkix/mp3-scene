@@ -4,6 +4,19 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.25](https://github.com/djkix/mp3-scene/compare/v1.85.24...v1.85.25) (2026-12-09)
+
+### Résumé
+
+**Hi-Res pour le FLAC et le WAV, mini-lecteur flottant, « Vouliez-vous dire » dans la recherche.**
+
+- Hi-Res : les releases FLAC et WAV portent aussi le badge et passent le filtre « Hi-Res » ; recalculé au démarrage,
+  sans nouveau scan.
+- Mini-lecteur flottant (ordinateur, Chrome et Edge) : un bouton du lecteur ouvre une petite fenêtre toujours au
+  premier plan, avec la pochette, le titre, la progression et les boutons précédent, lecture et suivant.
+- Recherche : quand aucun artiste, label ni série ne contient les mots cherchés, le nom le plus proche est proposé
+  (« Vouliez-vous dire Daft Punk ? »).
+
 ## [1.85.24](https://github.com/djkix/mp3-scene/compare/v1.85.23...v1.85.24) (2026-12-07)
 
 ### Résumé

@@ -1233,6 +1233,9 @@ export function initPlayer(footer) {
   ui.vizbtn = iconBtn('pl-vizbtn', '', tr('Visualiseur'), () => setStage('viz'), 'viz');
   ui.tvbtn = iconBtn('pl-tvbtn', '', tr('Mode soirée'), () => { location.hash = '#/party'; }, 'tv');
   ui.carbtn = iconBtn('pl-carbtn', '', tr('Mode voiture'), () => { expand(false); location.hash = '#/car'; }, 'car');
+  // mini-lecteur flottant : seulement là où le navigateur sait ouvrir une fenêtre au premier plan (Chrome, Edge)
+  ui.minibtn = 'documentPictureInPicture' in globalThis
+    ? iconBtn('pl-minibtn', '', tr('Mini-lecteur flottant'), () => import('./mini.js').then((m) => m.openMini()).catch(() => {}), 'pip') : null;
   ui.lyrbtn.setAttribute('aria-pressed', 'false');
   ui.vizbtn.setAttribute('aria-pressed', 'false');
   ui.stage = el('div', { class: 'pl-stage', hidden: true, role: 'region', 'aria-label': tr('Paroles et visualiseur') });
@@ -1277,7 +1280,7 @@ export function initPlayer(footer) {
         iconBtn('pl-next', '', tr('Suivant'), () => player.next(), 'next'),
         ui.repeat),
       el('div', { class: 'pl-seek' }, ui.elapsed, ui.wave, ui.total),
-      el('div', { class: 'pl-tools' }, ui.chap, ui.rate, volwrap, ui.lyrbtn, ui.vizbtn, ui.tvbtn, ui.carbtn, ui.fx, ui.fav, ui.qbtn,
+      el('div', { class: 'pl-tools' }, ui.chap, ui.rate, volwrap, ui.lyrbtn, ui.vizbtn, ui.tvbtn, ui.carbtn, ...(ui.minibtn ? [ui.minibtn] : []), ui.fx, ui.fav, ui.qbtn,
         el('span', { id: 'cast-slot' })), // emplacement du bouton cast (cast.js)
       el('p', { class: 'pl-hint' }, tr('Balayez pour changer de piste'))));
 

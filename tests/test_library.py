@@ -1904,3 +1904,13 @@ def test_release_without_group_or_year_is_named_like_a_p2p_release(conn):
     db.categorize(conn)  # rien ne s'empile
     assert names() == {"Air-Moon_Safari-1998-P2P", "Air-Talkie_Walkie-2004-P2P", "Axer-One-WEB-2006-TGX",
                        "Carl_Cox-Inox_Festival_2013_(11-05-2013)-P2P", "VA-Hed_Kandi_Miami_-_America-WEB-2011-P2P"}
+
+
+def test_suggest_did_you_mean(user_client, library, settings):
+    conn = db.connect(settings.data_dir)
+    conn.execute("INSERT INTO releases(path, name, parent, category, mtime, added_at, size, track_count, has_nfo, artist, title, label)"
+                 " VALUES ('dp','Daft_Punk-Discovery','','Albums',0,0,10,0,0,'Daft Punk','Discovery','Virgin')")
+    conn.commit()
+    assert user_client.get("/api/suggest", params={"q": "daft pnuk"}).json()["didyoumean"] == "Daft Punk"
+    assert user_client.get("/api/suggest", params={"q": "daft"}).json()["didyoumean"] is None  # trouvé : pas de proposition
+    assert user_client.get("/api/suggest", params={"q": "zzzzqqq"}).json()["didyoumean"] is None

@@ -1,3 +1,4 @@
+import difflib
 import hashlib
 import io
 import json
@@ -1040,7 +1041,7 @@ def suggest(q: str = Query("", max_length=200), conn=Depends(get_conn)):
     chaque) : accès direct à leur page depuis la recherche."""
     words = [w for w in _WORDS.split(q) if w][:8]
     if not words or len("".join(words)) < 2:
-        return {"artists": [], "labels": [], "series": []}
+        return {"artists": [], "labels": [], "series": [], "didyoumean": None}
 
     def top(col):
         return [dict(r) for r in conn.execute(
@@ -1048,8 +1049,18 @@ def suggest(q: str = Query("", max_length=200), conn=Depends(get_conn)):
             + " AND ".join(f"{col} LIKE ?" for _ in words) + " GROUP BY 1 ORDER BY releases DESC, 1 COLLATE NOCASE LIMIT 5",
             [f"%{w}%" for w in words])]  # mots sans % ni _ : _WORDS les a retirés
     has = lambda name: all(w.casefold() in name.casefold() for w in words)
-    return {"artists": top("COALESCE(tag_artist, artist)"), "labels": top("NULLIF(label, '')"),
-            "series": [{"name": g["name"], "releases": g["releases"]} for g in _all_series(conn) if has(g["name"])][:5]}
+    every = _all_series(conn)
+    out = {"artists": top("COALESCE(tag_artist, artist)"), "labels": top("NULLIF(label, '')"),
+           "series": [{"name": g["name"], "releases": g["releases"]} for g in every if has(g["name"])][:5], "didyoumean": None}
+    if not any(out.values()):  # rien ne contient ces mots : le nom le plus proche, faute de frappe comprise (« Daft Pnuk »)
+        # ponytail: parcours de tous les noms à chaque recherche infructueuse ; un index de trigrammes si ça devient lent
+        names = {r[0].casefold(): r[0] for r in conn.execute(
+            "SELECT DISTINCT COALESCE(tag_artist, artist) FROM releases WHERE hidden=0 UNION SELECT DISTINCT label FROM releases"
+            " WHERE hidden=0 AND label<>''") if r[0]}
+        names.update((g["name"].casefold(), g["name"]) for g in every)
+        best = difflib.get_close_matches(" ".join(words).casefold(), names, n=1, cutoff=0.75)
+        out["didyoumean"] = names[best[0]] if best else None
+    return out
 
 
 @router.get("/api/series")

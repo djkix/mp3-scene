@@ -289,8 +289,18 @@ def test_hires_release_from_24bit_track(conn, music, make_mp3):
     assert conn.execute("SELECT hires FROM releases").fetchone()[0] == 1
 
 
-def test_cd_quality_is_not_hires(conn, music, make_mp3):
+def test_mp3_is_not_hires(conn, music, make_mp3):
     release(music, make_mp3, ("01-a.mp3", {}))
     scan_structure(conn, music, now=1.0)
     scan_tags(conn, music)
     assert conn.execute("SELECT hires FROM releases").fetchone()[0] == 0
+
+
+def test_cd_quality_wav_is_hires_too(conn, music, make_mp3):
+    import wave
+    d = release(music, make_mp3, ("01-a.mp3", {}))
+    with wave.open(str(d / "02-b.wav"), "wb") as w:  # sans perte, 16 bits / 44,1 kHz
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100); w.writeframes(b"\0" * 4 * 4410)
+    scan_structure(conn, music, now=1.0)
+    scan_tags(conn, music)
+    assert conn.execute("SELECT hires FROM releases").fetchone()[0] == 1

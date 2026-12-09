@@ -622,6 +622,9 @@ export const EN = {
   'Aucun champ à corriger.': 'No field to correct.',
   'Choisissez un autre artiste que lui-même.': 'Choose an artist other than itself.',
   'Rattachement introuvable.': 'Attachment not found.',
-  'Plus de 16 bits ou de 48 kHz': 'Above 16-bit or 48 kHz',
+  'FLAC, WAV ou plus de 16 bits / 48 kHz': 'FLAC, WAV or above 16-bit / 48 kHz',
+  ' ?': '?',
+  'Vouliez-vous dire': 'Did you mean',
+  'Mini-lecteur flottant': 'Floating mini player',
   'Karaoké': 'Karaoke',
 };
