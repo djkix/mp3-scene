@@ -75,8 +75,9 @@ CREATE TABLE IF NOT EXISTS player_state(
 -- liens de partage : le jeton est le secret du lien ; supprimer la ligne révoque le lien
 CREATE TABLE IF NOT EXISTS shares(
   id INTEGER PRIMARY KEY, token TEXT UNIQUE NOT NULL, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK(kind IN ('r','p','t')), item_id INTEGER NOT NULL,
-  created_at REAL NOT NULL, expires_at REAL NOT NULL, opens INTEGER NOT NULL DEFAULT 0);
+  kind TEXT NOT NULL CHECK(kind IN ('r','p','t','n')), item_id INTEGER NOT NULL,
+  created_at REAL NOT NULL, expires_at REAL NOT NULL, opens INTEGER NOT NULL DEFAULT 0,
+  nd TEXT, name TEXT);  -- morceau Navidrome (kind 'n', item_id 0) : son identifiant Subsonic et « Artiste - Titre »
 -- forme d'onde : 800 crêtes (un octet chacune), calculées à la première écoute ; loudness : volume moyen (dBFS)
 CREATE TABLE IF NOT EXISTS waveforms(
   track_id INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE, peaks BLOB NOT NULL, loudness REAL);

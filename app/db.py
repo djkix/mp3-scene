@@ -63,13 +63,15 @@ def init(data_dir: Path) -> None:
             for p in (data_dir / "thumbs").glob("*.jpg"):
                 if p.stat().st_size == 0:
                     p.unlink(missing_ok=True)
-        # 1.85.21 : partage d'un morceau seul (kind 't') ; la contrainte CHECK ne se modifie qu'en recréant la table
-        if "'t'" not in conn.execute("SELECT sql FROM sqlite_master WHERE name='shares'").fetchone()[0]:
+        # 1.85.21 : partage d'un morceau seul (kind 't') ; 1.85.26 : d'un morceau Navidrome (kind 'n', colonnes nd et name).
+        # La contrainte CHECK ne se modifie qu'en recréant la table
+        if "'n'" not in conn.execute("SELECT sql FROM sqlite_master WHERE name='shares'").fetchone()[0]:
             sql = SCHEMA.read_text(encoding="utf-8")
             start = sql.index("CREATE TABLE IF NOT EXISTS shares(")
             conn.execute("ALTER TABLE shares RENAME TO shares_old")
             conn.execute(sql[start:sql.index(";", start)])
-            conn.execute("INSERT INTO shares SELECT * FROM shares_old")
+            cols = "id, token, user_id, kind, item_id, created_at, expires_at, opens"
+            conn.execute(f"INSERT INTO shares({cols}) SELECT {cols} FROM shares_old")
             conn.execute("DROP TABLE shares_old")
         # 1.85.16 : release qui a un sous-dossier « Bonus » relistée une fois, pour qu'il devienne son disque suivant
         if "bonus_discs" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:

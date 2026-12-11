@@ -119,3 +119,25 @@ def test_navidrome_wrong_password_is_a_clear_error(navidrome, settings, user_cli
     s = user_client.get("/api/navidrome/status").json()
     assert s["ok"] is False and "Wrong username or password" in s["error"]
     assert user_client.get("/api/navidrome/albums").status_code == 502
+
+
+def test_share_a_navidrome_track(navidrome, user_client, admin_client, client):
+    url = user_client.post("/api/share", json={"kind": "navidrome", "nd": "s1"}).json()["url"]
+    token = url.rsplit("/", 1)[-1]
+    assert 'content="deadmau5 - Strobe"' in client.get(f"/s/{token}").text  # aperçu WhatsApp : nom du morceau
+    assert client.get(f"/s/{token}/info").json() == {"name": "deadmau5 - Strobe",
+                                                     "tracks": [{"id": "s1", "title": "Strobe", "artist": "deadmau5", "duration": 600}]}
+    r = client.get(f"/s/{token}/track/s1")
+    assert r.status_code == 200 and r.content == AUDIO and r.headers["content-type"] == "audio/flac"  # FLAC lu tel quel
+    assert client.get(f"/s/{token}/track/s2").status_code == 404 and client.get(f"/s/{token}/track/1").status_code == 404
+    assert client.get(f"/s/{token}/cover").content == b"\xff\xd8jpeg"
+    mine = user_client.get("/api/shares").json()
+    assert [(s["kind"], s["name"], s["opens"]) for s in mine] == [("navidrome", "deadmau5 - Strobe", 1)]
+    assert user_client.post("/api/share", json={"kind": "navidrome", "nd": "../x"}).status_code == 422
+    assert user_client.post("/api/share", json={"kind": "navidrome"}).status_code == 422
+    assert user_client.delete(f"/api/shares/{mine[0]['id']}").status_code == 204
+    assert client.get(f"/s/{token}/track/s1").status_code == 404
+
+
+def test_navidrome_share_needs_navidrome(user_client):
+    assert user_client.post("/api/share", json={"kind": "navidrome", "nd": "s1"}).status_code == 404

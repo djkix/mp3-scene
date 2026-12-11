@@ -4,6 +4,16 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.26](https://github.com/djkix/mp3-scene/compare/v1.85.25...v1.85.26) (2026-12-11)
+
+### Résumé
+
+**Partage des morceaux Navidrome.**
+
+- Navidrome : chaque morceau a un bouton « Partager la piste », comme ceux de la bibliothèque — lien de 7 jours,
+  aperçu avec le titre et la pochette, écoute sans compte, révocable dans Compte › Liens de partage. Le son passe par
+  Mp3 Scene : ni l'adresse ni le compte Navidrome ne sont visibles.
+
 ## [1.85.25](https://github.com/djkix/mp3-scene/compare/v1.85.24...v1.85.25) (2026-12-09)
 
 ### Résumé

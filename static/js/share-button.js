@@ -8,7 +8,8 @@ import { player } from './player.js';
 const touch = matchMedia('(pointer: coarse)');
 
 async function share(kind, id, title) {
-  const { url } = await api('/share', { method: 'POST', body: { kind, id } });
+  // morceau Navidrome : identifiant Subsonic (texte) dans `nd`
+  const { url } = await api('/share', { method: 'POST', body: kind === 'navidrome' ? { kind, nd: id } : { kind, id } });
   if (navigator.share && touch.matches) {
     try { return await navigator.share({ title, url }); } catch (e) { if (e.name === 'AbortError') return; } // annulé : rien
   }
@@ -20,7 +21,7 @@ async function share(kind, id, title) {
 
 // `title` : nom proposé avec le lien ; `icon` : bouton rond sans texte (ligne d'une piste)
 export function shareButton(kind, id, title = '', icon = false) {
-  const label = kind === 'track' ? tr('Partager la piste') : tr('Partager');
+  const label = kind === 'track' || kind === 'navidrome' ? tr('Partager la piste') : tr('Partager');
   const btn = el('button', { type: 'button', class: icon ? 'icon' : null, 'data-ico': 'share', title: label, 'aria-label': label,
     onclick: async () => {
       btn.disabled = true;

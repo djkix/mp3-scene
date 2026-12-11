@@ -5,6 +5,7 @@ import { api, fmtDuration } from '../api.js';
 import { el, noCover, NO_COVER } from '../dom.js';
 import { t as tr } from '../i18n.js';
 import { player, watchPlaying } from '../player.js';
+import { shareButton } from '../share-button.js';
 import { tabs } from './groups.js';
 import { favButton } from './releases.js';
 
@@ -36,7 +37,8 @@ function trackRows(list, tracks, loose = false, append = false) {
     el('span', { class: 'mid rate' }, t.bitrate ? `${Math.round(t.bitrate / 1000)} kbit/s` : ''),
     el('span', { class: 'mid' }, (t.suffix || '').toUpperCase())),
   el('span', { class: 'rel-actions' }, el('button', { type: 'button', class: 'icon', title: tr('Ajouter à la file'), 'aria-label': tr('Ajouter à la file'),
-    onclick: () => player.enqueue([t]) }, '+'))));
+    onclick: () => player.enqueue([t]) }, '+'),
+    shareButton('navidrome', t.nd, [t.artist, t.title].filter(Boolean).join(' - '), true))));
   if (append) list.append(...rows); else list.replaceChildren(...rows);
 }
 

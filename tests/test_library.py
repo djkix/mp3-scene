@@ -167,7 +167,8 @@ def test_old_shares_table_accepts_tracks(tmp_path):
     _db.init(tmp_path)
     c = _db.connect(tmp_path)
     c.execute("INSERT INTO shares(token, user_id, kind, item_id, created_at, expires_at) VALUES ('b', 1, 't', 1, 0, 9)")
-    assert [r[0] for r in c.execute("SELECT token FROM shares ORDER BY id")] == ["a", "b"]
+    c.execute("INSERT INTO shares(token, user_id, kind, item_id, created_at, expires_at, nd, name) VALUES ('c', 1, 'n', 0, 0, 9, 's1', 'A - B')")
+    assert [r[0] for r in c.execute("SELECT token FROM shares ORDER BY id")] == ["a", "b", "c"]
 
 
 def test_admin_library_and_quality(user_client, admin_client, library):
