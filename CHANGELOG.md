@@ -4,6 +4,17 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.27](https://github.com/djkix/mp3-scene/compare/v1.85.26...v1.85.27) (2026-12-12)
+
+### Résumé
+
+**FLAC sur Chromecast, piste en cours mise en mémoire pour les coupures de réseau.**
+
+- Chromecast : le récepteur reçoit le vrai type du fichier (FLAC, WAV, M4A…) au lieu de « MP3 » pour tout ; un FLAC
+  ainsi mal annoncé coupait le son après un changement de piste ou bloquait la file jusqu'à une relance du Cast.
+- Tampon : la piste en cours est elle aussi téléchargée en entier, en premier ; une fois en mémoire, la lecture passe
+  du flux au fichier sans blanc. Un long mix tient ainsi un trajet en métro sans réseau (jusqu'à ~300 Mo par piste).
+
 ## [1.85.26](https://github.com/djkix/mp3-scene/compare/v1.85.25...v1.85.26) (2026-12-11)
 
 ### Résumé

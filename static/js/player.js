@@ -176,8 +176,11 @@ function stopAudio() {
 // --- Tampon --------------------------------------------------------------------------------------
 // Pendant la lecture, garde AHEAD secondes d'audio d'avance : les pistes suivantes sont téléchargées en entier,
 // une à la fois, jusqu'à couvrir cette durée (coupures de réseau dans les transports).
-// ponytail: la piste lancée à la main reste lue en flux (tampon du navigateur) ; seules les suivantes sont garanties.
+// La piste en cours est elle aussi téléchargée en entier, en premier (un long mix n'est sinon couvert que par les
+// quelques minutes du tampon du navigateur) : une fois en mémoire, la lecture passe du flux au fichier sans blanc.
+// ponytail: téléchargement repris de zéro s'il est coupé ; reprise par plages (Range) si les longs mixes en souffrent
 const AHEAD = 600;
+const CUR_MAX = 300e6; // octets estimés : au-delà (long mix en FLAC), la piste en cours reste lue en flux (mémoire de l'iPhone)
 const blobs = new Map();  // id de piste -> URL d'objet de la piste téléchargée
 let fetching = false, fetchRetry = 0;
 // Flux d'une piste. Un M4A, MP4 (vidéo : seul le son est lu), OGG ou Opus que ce navigateur sait lire est demandé tel quel : le convertir en MP3
@@ -217,7 +220,9 @@ async function buffer() {
   if (backend || fetching || !cur || audio.paused || Date.now() < fetchRetry) return;
   let ahead = Math.max(0, duration() - position());
   const keep = new Set([cur.id]);
-  let todo = null;
+  // même adresse que le flux : le fichier téléchargé est identique, la position y reste valable
+  const big = (cur.duration || 0) * (cur.bitrate || 320000) / 8 > CUR_MAX;
+  let todo = blobs.has(cur.id) || big ? null : cur;
   for (const t of player.queue.upcoming()) {
     if (ahead >= AHEAD) break;
     keep.add(t.id);
@@ -230,13 +235,34 @@ async function buffer() {
   try {
     let blob = offline.has(todo.id) ? await offline.blob(todo.id) : null; // déjà sur l'appareil : pas de réseau
     if (!blob) {
-      const res = await fetch(streamUrl(todo));
+      const res = await fetch(streamUrl(todo, todo === cur));
       if (!res.ok) throw new Error(res.status);
       blob = await res.blob();
     }
     blobs.set(todo.id, URL.createObjectURL(blob));
+    if (todo === cur) toBlob(cur);
   } catch { fetchRetry = Date.now() + 10000; } // réseau coupé ou fichier absent : nouvel essai plus tard
   fetching = false;
+}
+
+// Piste en cours désormais en mémoire : le second élément la reprend à la même position, puis les rôles s'échangent.
+function toBlob(t) {
+  const url = blobs.get(t.id), o = other();
+  if (!url || backend || airplay || fade || primedId !== null || loadedId !== t.id || audio.src.startsWith('blob:')) return;
+  if (audio.paused) return load(false, position()); // à l'arrêt : rechargé tel quel, sans bruit
+  o.preload = 'auto';
+  o.tid = t.id;
+  o.src = url;
+  primedId = t.id; // second élément occupé : prime() n'y touche pas
+  o.addEventListener('loadedmetadata', () => {
+    if (o.getAttribute('src') !== url) return;
+    o.currentTime = audio.currentTime + 0.15; // le temps du démarrage
+    o.addEventListener('seeked', () => {
+      if (o.getAttribute('src') !== url) return;
+      if (loadedId !== t.id || audio.paused || fade) { primedId = null; o.removeAttribute('src'); o.load(); return; }
+      swap(0);
+    }, { once: true });
+  }, { once: true });
 }
 
 // Réseau coupé : la piste n'est pas sautée, on la recharge à la même position jusqu'au retour de la connexion.

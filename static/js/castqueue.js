@@ -9,6 +9,11 @@ export function castOrder(queue) {
 export const sameOrder = (a, b) => !!a && !!b && a.length === b.length
   && a.every((x, k) => x.trackId === b[k].trackId && x.queueIndex === b[k].queueIndex);
 
+// Type annoncé au récepteur : celui du fichier envoyé (/cast/ID sert l'original). Un FLAC annoncé « audio/mpeg »
+// coupait le son ou bloquait la file sur le Chromecast. Pistes de Navidrome : converties en MP3 par Navidrome.
+const TYPES = { flac: 'audio/flac', wav: 'audio/wav', m4a: 'audio/mp4', mp4: 'audio/mp4', ogg: 'audio/ogg', opus: 'audio/ogg' };
+export const castType = (t) => (t.nd ? 'audio/mpeg' : TYPES[String(t.filename || '').split('.').pop().toLowerCase()] || 'audio/mpeg');
+
 export function batches(ids, size = 500) {
   const out = [];
   for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));

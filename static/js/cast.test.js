@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Queue } from './queue.js';
-import { castOrder, sameOrder, batches, repeatKey, itemMap, urlsStale, URL_MAX_AGE,
+import { castType, castOrder, sameOrder, batches, repeatKey, itemMap, urlsStale, URL_MAX_AGE,
   castWindow, windowValid, receiverRepeat, isLastOfWindow, afterWindow, URL_REFRESH_AGE,
   windowFinished, WINDOW } from './castqueue.js';
 
@@ -176,4 +176,12 @@ test('windowFinished : fin naturelle de fenêtre, quel que soit l\'ordre des év
   assert.equal(windowFinished({ ...base, pending: true }), false);                // chargement en cours
   assert.equal(windowFinished({ ...base, done: true }), false);                   // déjà déclenché (a puis b)
   assert.equal(windowFinished({ ...base, alive: false, done: true }), false);
+});
+
+test('castType : type du fichier envoyé au récepteur', () => {
+  assert.equal(castType({ filename: '01-a.flac' }), 'audio/flac');
+  assert.equal(castType({ filename: '01-a.MP3' }), 'audio/mpeg');
+  assert.equal(castType({ filename: 'mix.m4a' }), 'audio/mp4');
+  assert.equal(castType({ nd: 'x', filename: 'a.flac' }), 'audio/mpeg'); // Navidrome : converti en MP3
+  assert.equal(castType({}), 'audio/mpeg');
 });

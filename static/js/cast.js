@@ -6,7 +6,7 @@ import { api } from './api.js';
 import { t as tr } from './i18n.js';
 import {
   castWindow, windowValid, receiverRepeat, isLastOfWindow, afterWindow, windowFinished,
-  batches, itemMap, urlsStale, URL_REFRESH_AGE,
+  batches, itemMap, urlsStale, URL_REFRESH_AGE, castType,
 } from './castqueue.js';
 
 const title = (t) => t.title || t.filename;
@@ -70,7 +70,7 @@ function setup(player) {
   }
 
   function queueItem(t, queueIndex) {
-    const info = new M.MediaInfo(urls.get(String(t.id)), 'audio/mpeg');
+    const info = new M.MediaInfo(urls.get(String(t.id)), castType(t));
     const md = new M.MusicTrackMediaMetadata();
     md.title = title(t);
     md.artist = t.artist || '';
