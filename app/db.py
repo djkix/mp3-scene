@@ -565,6 +565,16 @@ def p2p_names(conn) -> None:
     conn.executemany("UPDATE releases SET name=? WHERE id=?", out)
 
 
+_VA = re.compile(r"(?:VA|Various(?:_Artists)?)_?-_?", re.I)
+
+
+def va_names(conn) -> None:
+    """Compilation : son nom commence toujours par « VA- » (« VA_-_Best_Of_… », « Various_Artists-… », « Va-… »)."""
+    conn.executemany("UPDATE releases SET name=? WHERE id=?", [
+        (new, i) for i, n in conn.execute("SELECT id, name FROM releases WHERE name LIKE 'V%'")
+        if (m := _VA.match(n)) and (new := "VA-" + n[m.end():]) != n])
+
+
 def spellings(conn) -> None:
     """Artistes écrits par les renommages ci-dessus (Essential Mix, épisodes, disques), après le regroupement : ils
     prennent la graphie la plus répandue de leur artiste (« deadmau5 », « Armin van Buuren » -> « Deadmau5 », « Armin
@@ -646,6 +656,7 @@ def categorize(conn) -> None:
     conn.execute("UPDATE releases SET grp='P2P' WHERE COALESCE(grp, '')=''")  # sans groupe dans son nom : P2P
     artist_genres(conn)
     p2p_names(conn)
+    va_names(conn)
     apply_overrides(conn)
 
 

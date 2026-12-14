@@ -1907,6 +1907,19 @@ def test_release_without_group_or_year_is_named_like_a_p2p_release(conn):
                        "Carl_Cox-Inox_Festival_2013_(11-05-2013)-P2P", "VA-Hed_Kandi_Miami_-_America-WEB-2011-P2P"}
 
 
+def test_compilation_names_start_with_va_dash(conn):
+    rows = ["Compils/VA_-_Best_Of_Toolroom_2026-(TOOL1470-01Z)-WEB-2026-FMC", "Singles/V/Various-El_Baile_Aleman-(LD027)-WEB-2009-dh",
+            "Compils/Various Artists - Fresh House Music Vol.9", "Compils/Va-Ultimate Bootleg Pack 2", "Singles/V/Vanilla_Ice-Ice-WEB-1990-GRP"]
+    for p in rows:
+        conn.execute("INSERT INTO releases(path, name, parent, category, mtime, added_at, size, track_count, has_nfo, year)"
+                     " VALUES (?,?,'',?,0,0,10,1,0,2003)", (p, p.rsplit("/", 1)[1].replace(" ", "_"), p.split("/")[0]))
+    db.categorize(conn)
+    db.categorize(conn)  # rien ne s'empile
+    assert {r[0] for r in conn.execute("SELECT name FROM releases")} == {
+        "VA-Best_Of_Toolroom_2026-(TOOL1470-01Z)-WEB-2026-FMC", "VA-El_Baile_Aleman-(LD027)-WEB-2009-dh",
+        "VA-Fresh_House_Music_Vol.9-2003-P2P", "VA-Ultimate_Bootleg_Pack_2-2003-P2P", "Vanilla_Ice-Ice-WEB-1990-GRP"}
+
+
 def test_suggest_did_you_mean(user_client, library, settings):
     conn = db.connect(settings.data_dir)
     conn.execute("INSERT INTO releases(path, name, parent, category, mtime, added_at, size, track_count, has_nfo, artist, title, label)"

@@ -4,6 +4,15 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.28](https://github.com/djkix/mp3-scene/compare/v1.85.27...v1.85.28) (2026-12-14)
+
+### Résumé
+
+**Noms des compilations en « VA- ».**
+
+- Compilations : le nom commence toujours par « VA- », quelle que soit l'écriture du dossier (« VA_-_ », « Va- »,
+  « Various- », « Various_Artists- ») ; les dossiers du NAS ne sont pas touchés.
+
 ## [1.85.27](https://github.com/djkix/mp3-scene/compare/v1.85.26...v1.85.27) (2026-12-12)
 
 ### Résumé
