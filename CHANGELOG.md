@@ -4,6 +4,18 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.29](https://github.com/djkix/mp3-scene/compare/v1.85.28...v1.85.29) (2026-12-14)
+
+### Résumé
+
+**Lecture continue, chapitres sur l'écran verrouillé, heures d'écoute.**
+
+- Lecture continue : à la fin de la file, la radio de la dernière release écoutée prend le relais, en local comme en
+  diffusion Chromecast ; réglage « Lecture continue » dans Réglages audio › Enchaînement (activé par défaut).
+- Long mix découpé en chapitres : suivant et précédent de l'écran verrouillé, du casque et de la voiture passent d'un
+  chapitre à l'autre ; l'écran verrouillé affiche le chapitre en cours.
+- Statistiques : grille des heures d'écoute, jour de la semaine × heure.
+
 ## [1.85.28](https://github.com/djkix/mp3-scene/compare/v1.85.27...v1.85.28) (2026-12-14)
 
 ### Résumé

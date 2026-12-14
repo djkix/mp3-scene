@@ -1315,7 +1315,11 @@ def stats(days: int = Query(0, ge=0, le=36500), user=Depends(current_user), conn
     days = [dict(r) for r in conn.execute(
         f"SELECT strftime('%Y-%m-%d', p.played_at, 'unixepoch', 'localtime') AS name, COUNT(*) AS n, COALESCE(SUM(t.duration), 0) AS duration"
         f" FROM {src} {where} GROUP BY 1 ORDER BY 1 DESC LIMIT 31", (uid, since))]
-    return {"plays": total["plays"], "duration": total["duration"], "tracks": tracks, "days": days,
+    # heures d'écoute : jour de la semaine (0 : lundi) × heure, à l'heure locale du serveur (TZ du conteneur)
+    hours = [{"d": (int(r[0]) + 6) % 7, "h": int(r[1]), "n": r[2]} for r in conn.execute(
+        "SELECT strftime('%w', played_at, 'unixepoch', 'localtime'), strftime('%H', played_at, 'unixepoch', 'localtime'), COUNT(*)"
+        " FROM plays p WHERE p.user_id=? AND p.played_at>=? GROUP BY 1, 2", (uid, since))]
+    return {"plays": total["plays"], "duration": total["duration"], "tracks": tracks, "days": days, "hours": hours,
             "artists": top("COALESCE(t.artist, r.tag_artist, r.artist)"), "genres": top("COALESCE(t.genre, r.genre)"),
             "groups": top("r.grp")}
 

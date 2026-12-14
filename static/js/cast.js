@@ -163,17 +163,19 @@ function setup(player) {
     media = m;
     m.addUpdateListener((alive) => {
       if (m !== media) return; // arrêt, vidage, déconnexion ou nouveau chargement : plus notre média
-      // Fin de la dernière piste d'une fenêtre : l'émetteur charge la suivante (ou reboucle si « toute la file »).
+      // Fin de la dernière piste d'une fenêtre : l'émetteur charge la suivante (ou reboucle si « toute la file »), ou
+      // à la fin de la file, la lecture continue (player.atEnd).
       // Évaluée avant `!alive` : en RepeatMode OFF, le dernier état peut arriver avec la fin de la session média.
+      // Toute la file jouée par le récepteur (sans répétition) : la lecture continue du lecteur peut prendre le relais.
       const w = loaded;
-      if (w && !w.whole && windowFinished({
+      if (w && windowFinished({
         alive, idle: m.playerState === M.PlayerState.IDLE, finished: m.idleReason === M.IdleReason.FINISHED,
         atWindowEnd: isLastOfWindow(w.items, player.queue.index), pending, done: w.done,
       })) {
         w.done = true; // (a) puis (b) : une seule fois
-        const next = afterWindow(player.queue, w.items);
+        const next = w.whole ? null : afterWindow(player.queue, w.items);
         if (!alive) media = null;
-        if (next != null) { player.queue.index = next; lastTime = 0; reload({ play: true, pos: 0 }); }
+        if (next != null) { player.queue.index = next; lastTime = 0; reload({ play: true, pos: 0 }); } else player.atEnd();
         return player.refresh();
       }
       // le récepteur n'a pas pu charger l'URL (réseau, certificat, format) : sans ce message, rien ne se passe

@@ -1119,3 +1119,9 @@ body.mini { margin: 0; height: 100vh; display: grid; grid-template-columns: auto
 .mini-controls button[data-ico]::before { width: 20px; height: 20px; }
 .mini-progress { grid-column: 1 / -1; height: 3px; margin: 8px -12px 0; background: var(--line); }
 .mini-progress span { display: block; height: 100%; background: var(--accent); }
+
+/* heures d'écoute (statistiques) : 7 jours × 24 heures */
+.hgrid { display: grid; grid-template-columns: auto repeat(24, minmax(0, 1fr)); gap: 2px; font-size: 11px; color: var(--muted); }
+.hg-h { text-align: left; white-space: nowrap; font-size: 10px; }
+.hg-d { padding-right: 6px; }
+.hg-c { aspect-ratio: 1; border-radius: 2px; background: color-mix(in srgb, var(--accent) calc(var(--k) * 100%), var(--line)); }

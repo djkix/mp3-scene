@@ -1,3 +1,4 @@
+import time
 import pytest
 from app import db
 from fastapi import HTTPException
@@ -222,6 +223,8 @@ def test_stats(user_client, admin_client, library):
     assert s["plays"] == 3 and s["duration"] > 0 and [(t["id"], t["plays"]) for t in s["tracks"]] == [(ids[0], 2), (ids[1], 1)]
     assert s["artists"] == [{"name": "A-Trak", "plays": 3}] and s["genres"] == [{"name": "House", "plays": 3}]
     assert s["groups"] == [{"name": "WUS", "plays": 3}]
+    now = time.localtime()  # heures d'écoute : jour (0 : lundi) × heure locale
+    assert s["hours"] == [{"d": now.tm_wday, "h": now.tm_hour, "n": 3}] or now.tm_min == 59
     assert admin_client.get("/api/stats").json()["plays"] == 0
 
 

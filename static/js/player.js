@@ -25,7 +25,7 @@ const mobile = matchMedia('(max-width: 699px)');
 export const player = {
   queue: new Queue(), get audio() { return audio; }, get position() { return position(); }, events: new EventTarget(),
   playTracks, toggle, next, prev, seek, setVolume, jump, remove, clear, reset,
-  attach, detach, refresh, tick, flash, pull, enqueue, move, radio,
+  attach, detach, refresh, tick, flash, pull, enqueue, move, radio, atEnd,
 };
 
 // Marque la piste en cours (classe « playing ») parmi les lignes [data-track] de `root`, à chaque changement du lecteur.
@@ -351,7 +351,7 @@ function swap(x) {
 // jusqu'au rechargement de la page.
 // ponytail: nivellement = compresseur (réduit les écarts de volume), pas une analyse ReplayGain piste par piste.
 const PREFS = KEY + '.audio';
-const prefs = { eq: [0, 0, 0], level: false, fade: 0, original: false, awake: true, norm: true, skip: true, speed: 1 };
+const prefs = { eq: [0, 0, 0], level: false, fade: 0, original: false, awake: true, norm: true, skip: true, speed: 1, cont: true };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS))); } catch { /* absent ou corrompu */ }
 if (!Array.isArray(prefs.eq) || prefs.eq.length !== 3) prefs.eq = [0, 0, 0];
 let ctx = null, fx = null;
@@ -579,6 +579,7 @@ function openAudioPrefs() {
   const [eqHelp, eqNote] = help(tr("Sur iPhone, l'égaliseur et le nivellement peuvent couper le son écran verrouillé : remettez-les à zéro puis rechargez la page."));
   const [fadeHelp, fadeNote] = help(canFade ? tr("Les pistes s'enchaînent sans blanc ; le fondu les fait se chevaucher, sauf entre deux pistes d'une même release.")
     : tr("Les pistes s'enchaînent sans blanc. Le fondu n'est pas possible sur cet appareil."));
+  const [contHelp, contNote] = help(tr('À la fin de la file, la radio prend le relais avec des pistes proches de la dernière release écoutée.'));
   const [skipHelp, skipNote] = help(tr('Les blancs en début et en fin de piste (et les longs silences avant une piste cachée) sont sautés, d’après la forme d’onde.'));
   const [normHelp, normNote] = help(tr('Les pistes plus fortes que la moyenne sont baissées, d’après leur volume mesuré à la première écoute.'));
   const [awakeHelp, awakeNote] = help(tr('Dans l’application installée sur l’écran d’accueil, l’écran ne se met pas en veille tant qu’elle est affichée. Sans effet dans un onglet du navigateur.'));
@@ -592,6 +593,8 @@ function openAudioPrefs() {
         checked: prefs.level, onchange: (e) => { prefs.level = e.target.checked; applyPrefs(); } })),
       el('label', { class: 'fx-line' }, el('span', {}, tr('Sauter les silences'), skipHelp), el('input', { type: 'checkbox', class: 'switch', role: 'switch',
         checked: prefs.skip, onchange: (e) => { prefs.skip = e.target.checked; applyPrefs(); } })), skipNote,
+      el('label', { class: 'fx-line' }, el('span', {}, tr('Lecture continue'), contHelp), el('input', { type: 'checkbox', class: 'switch', role: 'switch',
+        checked: prefs.cont, onchange: (e) => { prefs.cont = e.target.checked; applyPrefs(); } })), contNote,
       ...(canFade ? [el('label', { class: 'fx-line' }, el('span', {}, tr('Volume égalisé'), normHelp), el('input', { type: 'checkbox', class: 'switch', role: 'switch',
         checked: prefs.norm, onchange: (e) => { prefs.norm = e.target.checked; applyPrefs(); if (!fade) for (const a of els) a.volume = vol(a); } })), normNote] : []),
       el('div', { class: 'fx-line' }, el('span', {}, tr('Fondu enchaîné'), fadeHelp), fades), fadeNote,
@@ -603,7 +606,7 @@ function openAudioPrefs() {
         el('label', { class: 'fx-line' }, el('span', {}, tr('Garder l’écran allumé'), awakeHelp), el('input', { type: 'checkbox', class: 'switch', role: 'switch',
           checked: prefs.awake, onchange: (e) => { prefs.awake = e.target.checked; applyPrefs(); } })), awakeNote] : [])),
     el('div', { class: 'fx-foot' },
-      el('button', { type: 'button', onclick: () => { prefs.eq = [0, 0, 0]; prefs.level = false; prefs.fade = 0; prefs.original = false; prefs.norm = true; prefs.skip = true; prefs.speed = 1; applyPrefs(); openAudioPrefs(); } }, tr('Réinitialiser')),
+      el('button', { type: 'button', onclick: () => { prefs.eq = [0, 0, 0]; prefs.level = false; prefs.fade = 0; prefs.original = false; prefs.norm = true; prefs.skip = true; prefs.speed = 1; prefs.cont = true; applyPrefs(); openAudioPrefs(); } }, tr('Réinitialiser')),
       el('button', { type: 'button', class: 'primary', onclick: () => fxDlg.close() }, tr('Fermer'))));
   if (!fxDlg.open) fxDlg.showModal();
 }
@@ -668,6 +671,18 @@ async function refill() {
     player.queue.append(fresh);
     backend?.sync(); update(); save();
   } catch { /* réseau : nouvel essai au prochain passage */ } finally { refilling = false; }
+}
+
+// Fin de file : la radio de la dernière release prend le relais (réglage « Lecture continue »). Aussi appelée par
+// cast.js quand le Chromecast a joué toute la file. Faux : rien à enchaîner.
+function atEnd() {
+  const last = player.queue.current();
+  if (!prefs.cont || !local(last) || radioId != null || sleepAtEnd) return false;
+  radioId = last.release_id;
+  refill().then(() => {
+    if (radioId === last.release_id && player.queue.current() === last && player.queue.next({ auto: true })) { load(true); save(); }
+  });
+  return true;
 }
 
 // `pos` : position de départ en secondes (chapitre d'un long mix).
@@ -790,7 +805,7 @@ function reset() {
 // --- Événements de <audio> -----------------------------------------------------------------------
 on('ended', () => {
   const t = player.queue.next({ auto: true });
-  if (!t) return update(); // fin de file
+  if (!t) return atEnd() || update(); // fin de file
   if (sleepAtEnd) { load(false); sleepDone(); } // minuterie « fin de la piste » : la suivante est prête, en pause
   else if (t.id === loadedId) { audio.currentTime = 0; start(); }
   else if (primedId === t.id) swap(0); // suivante déjà chargée : enchaînée sans blanc
@@ -837,6 +852,7 @@ on('volumechange', volUI);
 
 // --- Media Session -------------------------------------------------------------------------------
 function metadata(t) {
+  shownChapter = -2; // le titre du chapitre en cours sera remis par paintChapter()
   if (!ms) return;
   ms.metadata = t && typeof MediaMetadata === 'function'
     ? new MediaMetadata({ title: title(t), artist: t.artist || '', album: t.release_name || '',
@@ -856,8 +872,9 @@ if (ms) {
   const actions = {
     play: () => !playing() && player.toggle(),
     pause: () => playing() && player.toggle(),
-    previoustrack: () => player.prev(),
-    nexttrack: () => player.next(),
+    // long mix découpé en chapitres : écran verrouillé, casque et voiture passent d'un chapitre à l'autre
+    previoustrack: () => skipChapter(-1) || player.prev(),
+    nexttrack: () => skipChapter(1) || player.next(),
     seekto: (d) => player.seek(d.seekTime),
   };
   for (const [name, fn] of Object.entries(actions)) {
@@ -988,13 +1005,22 @@ function paintChapter() {
   const c = chapters[i];
   ui.chapText.textContent = c ? (c.artist && c.title ? `${c.artist} - ${c.title}` : c.title || c.artist) : '';
   ui.chapText.title = ui.chapText.textContent;
+  // écran verrouillé et voiture : le chapitre en cours en titre, le mix en album
+  const t = player.queue.current();
+  if (ms?.metadata && t?.id === chaptersFor) {
+    ms.metadata.title = c ? ui.chapText.textContent : title(t);
+    ms.metadata.album = c ? title(t) : t.release_name || '';
+  }
 }
 
-// Chapitre précédent (ou début du chapitre en cours après trois secondes) et suivant.
+// Chapitre précédent (ou début du chapitre en cours après trois secondes) et suivant. Faux : pas de chapitre où aller.
 function skipChapter(dir) {
+  if (chaptersFor !== player.queue.current()?.id) return false; // chapitres d'une autre piste, pas encore remplacés
   const i = chapterAt(position());
   const to = dir < 0 ? (position() - (chapters[i]?.start ?? 0) > 3 ? i : i - 1) : i + 1;
-  if (chapters[to]) seek(chapters[to].start);
+  if (!chapters[to]) return false;
+  seek(chapters[to].start);
+  return true;
 }
 
 // Garde la position d'une longue piste toutes les quinze secondes ; l'oublie dans la dernière minute.

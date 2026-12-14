@@ -14,6 +14,22 @@ function block(title, head, rows) {
     el('tbody', {}, rows.length ? rows : el('tr', {}, el('td', { colspan: 2, class: 'muted' }, '—')))));
 }
 
+// Heures d'écoute : une case par jour de la semaine et par heure, d'autant plus foncée qu'on y écoute souvent.
+const DAYS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+function hourGrid(list) {
+  const n = new Map(list.map((x) => [x.d * 24 + x.h, x.n])), max = Math.max(1, ...n.values());
+  const cells = [el('span')];
+  for (let h = 0; h < 24; h++) cells.push(el('span', { class: 'hg-h', 'aria-hidden': 'true' }, h % 3 ? '' : String(h)));
+  DAYS.forEach((d, i) => {
+    cells.push(el('span', { class: 'hg-d' }, tr(d)));
+    for (let h = 0; h < 24; h++) {
+      const v = n.get(i * 24 + h) || 0, label = `${tr(d)} ${h} h : ${tr('{0} écoutes', v)}`;
+      cells.push(el('span', { class: 'hg-c', title: label, 'aria-label': label, role: 'img', style: `--k:${v ? 0.15 + 0.85 * v / max : 0}` }));
+    }
+  });
+  return el('div', { class: 'hgrid' }, cells);
+}
+
 export function render(container, params) {
   const days = PERIODS.some(([d]) => d === params.days) ? params.days : '0';
   let dead = false;
@@ -37,7 +53,8 @@ export function render(container, params) {
       el('div', { class: 'st-row st-wide' },
         panel(tr('Écoutes par jour'), area(tr('Écoutes par jour'), days.map((r) => r.n), days.map((r) => `${r.name} : ${r.n} · ${hours(r.duration)}`)),
           el('p', { class: 'axis' }, el('span', {}, days[0].name), el('span', {}, days.at(-1).name))),
-        panel(tr('Genres les plus écoutés'), s.genres.length ? donut(tr('Genres les plus écoutés'), shares(s.genres.map((g) => ({ name: g.name, n: g.plays })), 5, tr('Autres'))) : el('p', {}, '—')))] : []));
+        panel(tr('Genres les plus écoutés'), s.genres.length ? donut(tr('Genres les plus écoutés'), shares(s.genres.map((g) => ({ name: g.name, n: g.plays })), 5, tr('Autres'))) : el('p', {}, '—'))),
+      el('div', { class: 'st-row' }, panel(tr("Heures d'écoute"), hourGrid(s.hours)))] : []));
     const linked = (href) => (x) => el('tr', {}, el('td', {}, el('a', { href: href(x.name) }, x.name)), el('td', { class: 'num' }, String(x.plays)));
     const enc = encodeURIComponent;
     body.replaceChildren(
