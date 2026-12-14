@@ -92,7 +92,7 @@ function header(rel) {
   // valeurs connues plus tard (fréquence lue dans le fichier, série) : le bloc est redessiné avec elles
   info.paint = (extra) => { Object.assign(shown, extra); info.replaceChildren(...infoRows(shown, el)); };
   if (rel.tracks[0]) api(`/tracks/${rel.tracks[0].id}/tech`)
-    .then((d) => info.paint({ sample_rate: d.sample_rate })).catch(() => {}); // facultatif
+    .then((d) => info.paint({ sample_rate: d.sample_rate, bits: d.bits })).catch(() => {}); // facultatif
   return el('header', { class: 'detail-head' },
     // mobile : retour à l'écran précédent (sans historique, ouverte depuis un lien : l'accueil)
     el('div', { class: 'detail-title' },

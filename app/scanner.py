@@ -489,7 +489,7 @@ def _aggregate(conn, rids):
             "UPDATE releases SET tags_done=1,"
             " genre=(SELECT genre FROM tracks WHERE release_id=:r ORDER BY disc, relpath LIMIT 1),"
             " duration=(SELECT sum(duration) FROM tracks WHERE release_id=:r),"
-            " hires=(" + db.HIRES_SQL.format(":r") + "),"
+            " hires=(" + db.HIRES_SQL.format(":r") + "), lossless=(" + db.LOSSLESS_SQL.format(":r") + "),"
             " tag_artist=(SELECT CASE WHEN count(DISTINCT artist)=1 AND count(artist)=count(*) THEN max(artist) END"
             "  FROM tracks WHERE release_id=:r),"
             # sans année dans le nom (album du web…), la plus fréquente dans les tags de ses pistes

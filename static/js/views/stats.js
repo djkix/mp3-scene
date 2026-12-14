@@ -3,7 +3,7 @@ import { api, fmtDuration } from '../api.js';
 import { el } from '../dom.js';
 import { player } from '../player.js';
 import { t as tr } from '../i18n.js';
-import { area, donut, shares } from '../charts.js';
+import { area, columns, donut, shares } from '../charts.js';
 
 const PERIODS = [['7', '7 derniers jours'], ['30', '30 derniers jours'], ['365', '12 derniers mois'], ['0', "Tout l'historique"]];
 const hours = (s) => (s >= 3600 ? `${Math.round(s / 360) / 10} h` : fmtDuration(s));
@@ -30,6 +30,18 @@ function hourGrid(list) {
   return el('div', { class: 'hgrid' }, cells);
 }
 
+// Écoutes mois par mois, du premier au dernier mois de la période (les mois sans écoute à zéro)
+function allMonths(list) {
+  if (!list.length) return [];
+  const n = new Map(list.map((m) => [m.name, m])), out = [];
+  let [y, m] = list[0].name.split('-').map(Number);
+  for (let key = list[0].name; key <= list.at(-1).name; key = `${y}-${String(m).padStart(2, '0')}`) {
+    out.push(n.get(key) || { name: key, n: 0, duration: 0 });
+    if (++m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+
 export function render(container, params) {
   const days = PERIODS.some(([d]) => d === params.days) ? params.days : '0';
   let dead = false;
@@ -44,7 +56,7 @@ export function render(container, params) {
     if (dead) return;
     status.textContent = s.plays ? '' : tr('Aucune écoute');
     // mêmes graphiques que les statistiques de l'administration : chiffres clés, courbe par jour, anneau des genres
-    const days = [...s.days].reverse();
+    const days = [...s.days].reverse(), months = allMonths(s.months);
     const tile = (label, value) => el('div', { class: 'ad-metric' }, el('span', {}, label), el('b', {}, value));
     const panel = (title, ...content) => el('section', { class: 'ad-card' }, el('h3', {}, title), ...content);
     charts.replaceChildren(...(s.plays ? [
@@ -54,7 +66,10 @@ export function render(container, params) {
         panel(tr('Écoutes par jour'), area(tr('Écoutes par jour'), days.map((r) => r.n), days.map((r) => `${r.name} : ${r.n} · ${hours(r.duration)}`)),
           el('p', { class: 'axis' }, el('span', {}, days[0].name), el('span', {}, days.at(-1).name))),
         panel(tr('Genres les plus écoutés'), s.genres.length ? donut(tr('Genres les plus écoutés'), shares(s.genres.map((g) => ({ name: g.name, n: g.plays })), 5, tr('Autres'))) : el('p', {}, '—'))),
-      el('div', { class: 'st-row' }, panel(tr("Heures d'écoute"), hourGrid(s.hours)))] : []));
+      el('div', { class: 'st-row' }, panel(tr("Heures d'écoute"), hourGrid(s.hours))),
+      ...(months.length >= 2 ? [el('div', { class: 'st-row' }, panel(tr('Écoutes par mois'),
+        columns(tr('Écoutes par mois'), months.map((r) => r.n), 0, months.map((r) => `${r.name} : ${r.n} · ${hours(r.duration)}`)),
+        el('p', { class: 'axis' }, el('span', {}, months[0].name), el('span', {}, months.at(-1).name))))] : [])] : []));
     const linked = (href) => (x) => el('tr', {}, el('td', {}, el('a', { href: href(x.name) }, x.name)), el('td', { class: 'num' }, String(x.plays)));
     const enc = encodeURIComponent;
     body.replaceChildren(

@@ -34,7 +34,7 @@ DATE = "COALESCE(NULLIF(r.released_at, 0), r.added_at)"
 # artiste : tag commun s'il existe, sinon celui extrait du nom
 RELEASE_COLS = """r.id, r.name, r.path, r.category, r.added_at, """ + DATE + """ AS date, r.size, r.track_count, r.has_nfo,
   COALESCE(r.tag_artist, r.artist) AS artist, r.title, r.source, r.year, r.grp, r.genre, r.duration,
-  NULLIF(r.label, '') AS label, r.catalog, r.hidden, r.hires,
+  NULLIF(r.label, '') AS label, r.catalog, r.hidden, r.hires, r.lossless,
   """ + BITRATE + """ AS bitrate, (f.item_id IS NOT NULL) AS favorite"""
 RELEASE_FROM = "releases r LEFT JOIN favorites f ON f.user_id=? AND f.kind='release' AND f.item_id=r.id"
 TRACK_COLS = """t.id, t.release_id, r.name AS release_name, r.source, r.grp, t.relpath, t.disc, t.size, t.title, t.artist,
@@ -78,6 +78,7 @@ def _release(row) -> dict:
     d["hidden"] = bool(d["hidden"])
     d["favorite"] = bool(d["favorite"])
     d["hires"] = bool(d.get("hires"))
+    d["lossless"] = bool(d.get("lossless"))
     return d
 
 
@@ -1319,7 +1320,10 @@ def stats(days: int = Query(0, ge=0, le=36500), user=Depends(current_user), conn
     hours = [{"d": (int(r[0]) + 6) % 7, "h": int(r[1]), "n": r[2]} for r in conn.execute(
         "SELECT strftime('%w', played_at, 'unixepoch', 'localtime'), strftime('%H', played_at, 'unixepoch', 'localtime'), COUNT(*)"
         " FROM plays p WHERE p.user_id=? AND p.played_at>=? GROUP BY 1, 2", (uid, since))]
-    return {"plays": total["plays"], "duration": total["duration"], "tracks": tracks, "days": days, "hours": hours,
+    months = [dict(r) for r in conn.execute(
+        f"SELECT strftime('%Y-%m', p.played_at, 'unixepoch', 'localtime') AS name, COUNT(*) AS n, COALESCE(SUM(t.duration), 0) AS duration"
+        f" FROM {src} {where} GROUP BY 1 ORDER BY 1", (uid, since))]
+    return {"plays": total["plays"], "duration": total["duration"], "tracks": tracks, "days": days, "hours": hours, "months": months,
             "artists": top("COALESCE(t.artist, r.tag_artist, r.artist)"), "genres": top("COALESCE(t.genre, r.genre)"),
             "groups": top("r.grp")}
 
@@ -1328,6 +1332,17 @@ def stats(days: int = Query(0, ge=0, le=36500), user=Depends(current_user), conn
 def add_play(track_id: Id, user=Depends(current_user), conn=Depends(get_conn)):
     _check_item(conn, "track", track_id)
     conn.execute("INSERT INTO plays(user_id, track_id, played_at) VALUES (?,?,?)", (user["id"], track_id, time.time()))
+    conn.execute("DELETE FROM play_errors WHERE track_id=?", (track_id,))  # lue jusqu'au bout : plus illisible
+    conn.commit()
+
+
+@router.post("/api/tracks/{track_id}/error", status_code=204)
+def play_error(track_id: Id, code: int = Query(0, ge=0, le=9), user=Depends(current_user), conn=Depends(get_conn)):
+    """Le lecteur n'a pas pu lire la piste (fichier abîmé ou absent, format refusé : code de MediaError) ; elle
+    apparaît dans « Pistes illisibles » du contrôle qualité jusqu'à une écoute réussie ou au remplacement du fichier."""
+    _check_item(conn, "track", track_id)
+    conn.execute("INSERT INTO play_errors(track_id, code, at) VALUES (?,?,?)"
+                 " ON CONFLICT(track_id) DO UPDATE SET code=excluded.code, at=excluded.at", (track_id, code, time.time()))
     conn.commit()
 
 

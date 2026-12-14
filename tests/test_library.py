@@ -225,6 +225,7 @@ def test_stats(user_client, admin_client, library):
     assert s["groups"] == [{"name": "WUS", "plays": 3}]
     now = time.localtime()  # heures d'écoute : jour (0 : lundi) × heure locale
     assert s["hours"] == [{"d": now.tm_wday, "h": now.tm_hour, "n": 3}] or now.tm_min == 59
+    assert [(m["name"], m["n"]) for m in s["months"]] == [(time.strftime("%Y-%m"), 3)]
     assert admin_client.get("/api/stats").json()["plays"] == 0
 
 
@@ -1931,3 +1932,16 @@ def test_suggest_did_you_mean(user_client, library, settings):
     assert user_client.get("/api/suggest", params={"q": "daft pnuk"}).json()["didyoumean"] == "Daft Punk"
     assert user_client.get("/api/suggest", params={"q": "daft"}).json()["didyoumean"] is None  # trouvé : pas de proposition
     assert user_client.get("/api/suggest", params={"q": "zzzzqqq"}).json()["didyoumean"] is None
+
+
+def test_play_error_listed_until_a_good_play(user_client, admin_client, library):
+    tid = user_client.get("/api/tracks", params={"q": "ibanez"}).json()["items"][0]["id"]
+    before = admin_client.get("/api/admin/quality").json()["unreadable"]
+    assert user_client.post(f"/api/tracks/{tid}/error?code=3").status_code == 204
+    assert user_client.post(f"/api/tracks/{tid}/error?code=4").status_code == 204  # une ligne par piste
+    assert admin_client.get("/api/admin/quality").json()["unreadable"] == before + 1
+    assert [r["name"] for r in admin_client.get("/api/admin/quality?kind=unreadable").json()["items"]] == [A]
+    assert user_client.post("/api/tracks/999999/error?code=3").status_code == 404
+    assert user_client.post(f"/api/tracks/{tid}/error?code=42").status_code == 422
+    user_client.post(f"/api/history/{tid}")  # lue jusqu'au bout : retirée
+    assert admin_client.get("/api/admin/quality").json()["unreadable"] == before

@@ -78,7 +78,8 @@ export function row(rel, pick = null, onPick = () => {}) {
       onchange: (e) => { if (e.target.checked) pick.add(rel.id); else pick.delete(rel.id); onPick(); } }),
     rel.hidden ? el('span', { class: 'new' }, tr('masquée')) : null,
     el('span', { class: 'rel-title' }, relName(rel.name)),
-    rel.hires ? el('b', { class: 'hires', title: tr('FLAC, WAV ou plus de 16 bits / 48 kHz') }, 'Hi-Res') : null,
+    rel.lossless ? el('b', { class: 'hires lossless', 'data-ico': 'lossless', title: tr('Sans perte : FLAC, WAV, AIFF, WavPack ou APE') }, 'Lossless') : null,
+    rel.hires ? el('b', { class: 'hires', title: tr('Plus de 16 bits ou de 48 kHz') }, 'Hi-Res') : null,
     // apparitions d'un artiste : ses pistes dans cette release (trois au plus), comme le chapitre d'un mix
     rel.by?.length ? el('small', { class: 'trk-chapter' }, `↳ ${rel.by.slice(0, 3).map((x) => `${rel.by_artist} - ${x}`).join(' · ')}${rel.by.length > 3 ? ' …' : ''}`) : null),
   // même ordre que HEAD ; sur mobile, .rel-info devient une ligne de détails sous le nom
@@ -279,7 +280,7 @@ export function render(container, params) {
       // sur la page d'un genre d'Explorer, le filtre Genres n'a pas lieu d'être
       ...(pin?.key === 'genre' ? [] : [multi(tr('Genre'), tr('Genres'), 'genre', f.genres, genre, setFilter)]), yearSelect(f, year, setFilter, multi),
       multi(tr('Source'), tr('Sources'), 'source', f.sources, source, setFilter),
-      ...(inTracks ? [] : [el('button', { type: 'button', class: 'hires-filter', 'aria-pressed': String(hires), title: tr('FLAC, WAV ou plus de 16 bits / 48 kHz'),
+      ...(inTracks ? [] : [el('button', { type: 'button', class: 'hires-filter', 'aria-pressed': String(hires), title: tr('Plus de 16 bits ou de 48 kHz'),
         onclick: () => setFilter('hires', hires ? '' : '1') }, 'Hi-Res')]),
       ...(category || genre || year || source || hires ? [el('button', { type: 'button', class: 'reset', onclick: () => setFilter() }, tr('Réinitialiser'))] : []),
       // favoris : une playlist intelligente ne retient pas ce filtre, elle ne serait pas ce qui est affiché

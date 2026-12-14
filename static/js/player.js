@@ -821,6 +821,12 @@ on('error', async () => {
     if (!e.status) return retry(failedId, pos);
   }
   if (loadedId !== failedId) return; // une autre piste a été chargée entre-temps
+  // serveur joignable : fichier abîmé ou absent, ou format refusé (pas une coupure réseau ni une copie hors ligne),
+  // signalé au contrôle qualité « Pistes illisibles »
+  const t = player.queue.current(), code = audio.error?.code;
+  if (t?.id === failedId && local(t) && (code === 3 || code === 4) && !audio.src.startsWith('blob:')) {
+    api(`/tracks/${failedId}/error?code=${code}`, { method: 'POST' }).catch(() => {});
+  }
   failures++;
   if (failures >= player.queue.tracks.length || !player.queue.next({ auto: false })) {
     flash(tr('Lecture impossible.'));

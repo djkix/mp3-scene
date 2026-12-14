@@ -4,6 +4,19 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.30](https://github.com/djkix/mp3-scene/compare/v1.85.29...v1.85.30) (2026-12-14)
+
+### Résumé
+
+**Lossless et Hi-Res séparés, écoutes mois par mois, pistes illisibles à la lecture.**
+
+- Lossless : pastille grise avec son picto sur les releases d'un format sans perte (FLAC, WAV, AIFF, WavPack, APE).
+- Hi-Res : de nouveau réservé aux pistes au-delà de la qualité CD (plus de 16 bits ou de 48 kHz) ; la fiche affiche
+  « Format · Lossless · Hi-Res » et la résolution en bits. Les deux sont recalculés une fois au démarrage.
+- Statistiques : écoutes et temps écouté mois par mois (à partir de deux mois).
+- Contrôle qualité › Pistes illisibles : aussi les pistes que le lecteur n'a pas pu lire (fichier abîmé ou absent,
+  format refusé), jusqu'à une écoute réussie ou au remplacement du fichier.
+
 ## [1.85.29](https://github.com/djkix/mp3-scene/compare/v1.85.28...v1.85.29) (2026-12-14)
 
 ### Résumé

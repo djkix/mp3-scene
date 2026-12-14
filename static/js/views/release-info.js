@@ -22,10 +22,12 @@ export function infoRows(rel, el) {
     [t('Genre'), rel.genre, (v) => `#/genres/${enc(v)}`, 'cls'],
     [t('Taille'), rel.size == null ? null : fmtSize(rel.size), null, 'num'],
     [t('Durée'), rel.duration == null ? null : fmtDuration(rel.duration), null, 'num'],
-    [t('Format'), rel.format && (rel.hires ? `${rel.format} · Hi-Res` : rel.format), null, 'num'],
+    // Lossless : format sans perte ; Hi-Res : au-delà de la qualité CD (plus de 16 bits ou de 48 kHz)
+    [t('Format'), rel.format && [rel.format, rel.lossless && 'Lossless', rel.hires && 'Hi-Res'].filter(Boolean).join(' · '), null, 'num'],
     [t('Débit'), rel.bitrate ? `${Math.round(rel.bitrate / 1000)} kbit/s` : null, null, 'num'],
     [t('Écoutes'), rel.plays || null, null, 'num'],
-    [t('Fréquence'), rel.sample_rate ? `${(rel.sample_rate / 1000).toLocaleString()} kHz` : null, null, 'num']]
+    [t('Fréquence'), rel.sample_rate ? `${(rel.sample_rate / 1000).toLocaleString()} kHz` : null, null, 'num'],
+    [t('Résolution'), rel.bits ? `${rel.bits} bits` : null, null, 'num']]
     .filter(([, v]) => v != null && v !== '')
     // à plat : el() n'aplatit qu'un niveau
     .flatMap(([k, v, href, kind, extra]) => {

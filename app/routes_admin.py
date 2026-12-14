@@ -840,7 +840,8 @@ QUALITY = {
     "no_tags": "r.tags_done=1 AND r.track_count>0 AND NOT EXISTS (SELECT 1 FROM tracks WHERE release_id=r.id AND title IS NOT NULL)",
     # sous-requête non corrélée : une seule passe sur les pistes. En EXISTS corrélé, SQLite prenait l'index de
     # tags_read (toutes les pistes) pour chaque release, soit plusieurs minutes sur 340 000 pistes
-    "unreadable": "r.id IN (SELECT release_id FROM tracks WHERE tags_read=1 AND duration IS NULL)",
+    "unreadable": "r.id IN (SELECT release_id FROM tracks WHERE (tags_read=1 AND duration IS NULL)"
+                  " OR id IN (SELECT track_id FROM play_errors))",  # tags illisibles, ou échec à la lecture
     "low_bitrate": "(SELECT AVG(bitrate) FROM tracks WHERE release_id=r.id)<192000",
     "no_year": "r.year IS NULL",
     "no_genre": "r.genre IS NULL AND r.track_count>0",

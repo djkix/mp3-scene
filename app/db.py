@@ -11,9 +11,13 @@ SCHEMA = Path(__file__).with_name("schema.sql")
 VERSION = 1  # PRAGMA user_version ; à incrémenter avec une migration si le schéma change
 
 
-# release Hi-Res : une piste FLAC ou WAV (sans perte), ou au-delà de la qualité CD (plus de 16 bits ou de 48 kHz)
-HIRES_SQL = ("SELECT COALESCE(MAX(lower(relpath) LIKE '%.flac' OR lower(relpath) LIKE '%.wav' OR bits > 16"
-             " OR sample_rate > 48000), 0) FROM tracks WHERE release_id={}")
+# release Hi-Res : une piste au-delà de la qualité CD (plus de 16 bits ou de 48 kHz, lus dans les tags)
+HIRES_SQL = "SELECT COALESCE(MAX(bits > 16 OR sample_rate > 48000), 0) FROM tracks WHERE release_id={}"
+# release sans perte (Lossless) : une piste d'un format sans perte, d'après l'extension
+# ponytail: l'ALAC (.m4a) n'est pas repéré, l'extension est celle de l'AAC ; lire info.codec si la bibliothèque en a
+LOSSLESS = (".flac", ".wav", ".aif", ".aiff", ".wv", ".ape")
+LOSSLESS_SQL = ("SELECT COALESCE(MAX(" + " OR ".join(f"lower(relpath) LIKE '%{e}'" for e in LOSSLESS)
+                + "), 0) FROM tracks WHERE release_id={}")
 
 def init(data_dir: Path) -> None:
     """Crée le répertoire, la base et le schéma. Appelé une fois au démarrage, avant tout `connect`."""
@@ -52,11 +56,6 @@ def init(data_dir: Path) -> None:
         if "hires_read" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
             conn.execute("ALTER TABLE scan_state ADD COLUMN hires_read INTEGER")
             conn.execute("UPDATE tracks SET tags_read=0 WHERE lower(relpath) NOT LIKE '%.mp3'")
-        # 1.85.25 : les releases FLAC et WAV sont Hi-Res aussi
-        if "hires_lossless" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
-            conn.execute("ALTER TABLE scan_state ADD COLUMN hires_lossless INTEGER")
-            if "hires" in {r[1] for r in conn.execute("PRAGMA table_info(releases)")}:  # sinon, ajoutée plus bas à 0
-                conn.execute("UPDATE releases SET hires=(" + HIRES_SQL.format("releases.id") + ")")
         # 1.85.24 : les pochettes tronquées sont lues ; les vignettes retenues vides (« pas de pochette ») sont refaites
         if "thumbs_retry" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
             conn.execute("ALTER TABLE scan_state ADD COLUMN thumbs_retry INTEGER")
@@ -118,9 +117,16 @@ def init(data_dir: Path) -> None:
                                  ("waveforms", "loudness", "REAL"),  # volume moyen, 1.79.0
                                  ("tracks", "year", "INTEGER"),  # année des tags, 1.83.0
                                  ("tracks", "sample_rate", "INTEGER"), ("tracks", "bits", "INTEGER"),  # 1.85.24
-                                 ("releases", "hires", "INTEGER NOT NULL DEFAULT 0")):
+                                 ("releases", "hires", "INTEGER NOT NULL DEFAULT 0"),
+                                 ("releases", "lossless", "INTEGER NOT NULL DEFAULT 0")):  # 1.85.30
             if col not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+        # 1.85.30 : Hi-Res selon la résolution seule, le FLAC et le WAV marqués Lossless (calculés une fois ici,
+        # puis par le scanner)
+        if "lossless_split" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
+            conn.execute("ALTER TABLE scan_state ADD COLUMN lossless_split INTEGER")
+            conn.execute("UPDATE releases SET hires=(" + HIRES_SQL.format("releases.id") + "), lossless=("
+                         + LOSSLESS_SQL.format("releases.id") + ")")
         classify(conn)  # données rangées par une version antérieure : mêmes règles que le scanner d'aujourd'hui
         conn.execute("INSERT OR IGNORE INTO scan_state(id) VALUES (1)")
         conn.execute(f"PRAGMA user_version = {VERSION}")
