@@ -1065,7 +1065,7 @@ body.party-on #view { max-width: none; padding: 0; margin: 0; }
 }
 
 /* onglet Navidrome : pistes d'un album ou d'une recherche (numéro à la place de la vignette) */
-@media (min-width: 700px) { .nd-trk { grid-template-columns: 40px minmax(0, 1fr) 3.5rem 5rem 6rem 3.5rem 40px; } }
+@media (min-width: 700px) { .nd-trk { grid-template-columns: 40px minmax(0, 1fr) 3.5rem 5rem 6rem 3.5rem 72px; } }
 .nd-no { grid-area: thumb; color: var(--muted); font: 12px var(--mono); text-align: right; }
 @media (min-width: 700px) { .nd-no { grid-area: auto; } }
 .nd-head { margin: 12px; }
@@ -1075,6 +1075,8 @@ body.party-on #view { max-width: none; padding: 0; margin: 0; }
 .nd-artists { margin: 12px; line-height: 2.2; }
 .nd-find input { flex: 1 1 320px; max-width: 520px; }
 .nd-h { margin: 16px 12px 6px; }
+.nd-few > li:nth-child(n+6) { display: none; } /* recherche générale : cinq pistes, le reste d'un clic */
+.nd-more-row { text-align: center; margin: 10px 0; }
 .nd-foot { text-align: center; margin: 16px 0 32px; }
 .nd-letters { justify-content: center; margin: 12px; }
 .nd-notes { margin: 0 12px 12px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; font: 13px/1.5 var(--mono); overflow-wrap: anywhere; }

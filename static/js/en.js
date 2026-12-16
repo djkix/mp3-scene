@@ -295,6 +295,7 @@ export const EN = {
   "À propos de l'album": 'About the album',
   'Autres au hasard': 'More at random',
   'Voir plus': 'Show more',
+  'Voir les {0} pistes': 'Show all {0} tracks',
   'Derniers ajouts': 'Recently added',
   'Au hasard': 'Random',
   'Les plus écoutés': 'Most played',

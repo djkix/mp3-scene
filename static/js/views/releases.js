@@ -252,8 +252,12 @@ export function render(container, params) {
   const bpm = (name, label) => el('input', { type: 'number', min: 40, max: 300, placeholder: label, 'aria-label': label, value: params[name] || '',
     onchange: (e) => setFilter(name, e.target.value) });
   const tempo = inTracks && el('div', { class: 'filters bpm' }, el('span', {}, 'BPM'), bpm('bpm_min', tr('de')), bpm('bpm_max', tr('à')));
+  // recherche : ce que Navidrome trouve aussi, au-dessus de la liste. Pas avec un filtre, que Navidrome ne connaît pas
+  const nd = q && !inNfo && !category && !genre && !year && !source && !hires && !lossless && !params.bpm_min && !params.bpm_max && el('div');
+  let ndStop = null;
+  if (nd) import('./navidrome.js').then((m) => { if (!dead) ndStop = m.searchBlock(nd, q); }).catch(() => {}); // facultatif
   container.replaceChildren(...(tabs ? [tabs] : []), ...(direct ? [direct] : []), ...(found ? [found] : []), bar, ...(tempo ? [tempo] : []),
-    ...(letters ? [letters] : []), list);
+    ...(letters ? [letters] : []), ...(nd ? [nd] : []), list);
   if (direct) api('/suggest?' + new URLSearchParams({ q })).then((s) => {
     if (dead) return;
     const group = (label, route, rows) => (rows.length ? [el('span', { class: 'muted' }, label + ' '),
@@ -354,5 +358,5 @@ export function render(container, params) {
         if (!['genre', 'year'].includes(pin.key)) for (const v of [].concat(pin.value)) p.append(pin.key, v); // famille de labels : plusieurs
         return api('/groups?' + p).then((rows) => Object.fromEntries(rows.map((c) => [c.name, c.releases])));
       })() : null });
-  return () => { dead = true; dispose(); };
+  return () => { dead = true; ndStop?.(); dispose(); };
 }

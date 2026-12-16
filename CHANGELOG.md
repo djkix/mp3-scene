@@ -4,6 +4,17 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.33](https://github.com/djkix/mp3-scene/compare/v1.85.32...v1.85.33) (2026-12-16)
+
+### Résumé
+
+**La recherche regarde aussi dans Navidrome.**
+
+- Recherche (releases et pistes) : les artistes, albums et pistes trouvés dans Navidrome s'affichent au-dessus des
+  résultats de la bibliothèque, les cinq pistes les plus récentes d'abord. Pas de bloc avec un filtre actif, dans les
+  NFO, ni quand Navidrome ne trouve rien.
+- Onglet Navidrome : sur ordinateur, l'icône de partage ne dépasse plus du bord droit.
+
 ## [1.85.32](https://github.com/djkix/mp3-scene/compare/v1.85.31...v1.85.32) (2026-12-16)
 
 ### Résumé

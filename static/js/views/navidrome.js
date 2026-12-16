@@ -6,7 +6,7 @@ import { el, noCover, NO_COVER } from '../dom.js';
 import { t as tr } from '../i18n.js';
 import { player, watchPlaying } from '../player.js';
 import { shareButton } from '../share-button.js';
-import { tabs } from './groups.js';
+import { hasNavidrome, tabs } from './groups.js';
 import { favButton } from './releases.js';
 
 const VIEWS = [['newest', 'Derniers ajouts'], ['random', 'Au hasard'], ['frequent', 'Les plus écoutés'], ['artists', 'Artistes']];
@@ -47,6 +47,39 @@ function trackRows(list, tracks, loose = false, append = false) {
 const newestFirst = (list) => list.sort((a, b) => (b.year || 0) - (a.year || 0) || String(a.title || a.name || '').localeCompare(String(b.title || b.name || '')));
 
 const letterOf = (name) => { const c = String(name || '').normalize('NFD').replace(/^[^\p{L}\p{N}]+/u, '')[0]?.toUpperCase() || '#'; return /[A-Z]/.test(c) ? c : '#'; };
+
+// artistes trouvés, en accès direct
+const artistChips = (list) => (list.length ? [el('p', { class: 'grp-kinds direct' }, el('span', { class: 'muted' }, tr('Artistes') + ' '),
+  ...list.map((x) => el('a', { class: 'chip', href: `#/navidrome/artist/${enc(x.id)}` }, x.name, el('small', {}, ` ${x.albums ?? ''}`))))] : []);
+
+// Recherche générale : ce que Navidrome trouve aussi, dans `box` (au-dessus de la liste, qui défile sans fin). Cinq
+// pistes d'abord, les autres d'un clic ; rien si Navidrome n'est pas configuré ou ne trouve rien. Renvoie l'arrêt.
+const FEW = 5;
+export function searchBlock(box, q) {
+  let dead = false;
+  const watch = watchPlaying(box);
+  hasNavidrome().then(async (on) => {
+    if (!on || dead) return;
+    const r = await api(`/navidrome/search?q=${enc(q)}`);
+    const albums = r.albums.filter((x) => x.songs > 1); // un album d'un seul morceau : déjà dans les pistes
+    if (dead || !(r.artists.length || albums.length || r.tracks.length)) return;
+    const list = el('ul', { class: 'rel-list nd-few' });
+    trackRows(list, newestFirst(r.tracks), true);
+    const more = r.tracks.length > FEW && el('button', { type: 'button', 'aria-expanded': 'false', onclick: () => {
+      const few = list.classList.toggle('nd-few');
+      more.setAttribute('aria-expanded', String(!few));
+      more.textContent = few ? tr('Voir les {0} pistes', r.tracks.length) : tr('Réduire');
+    } }, tr('Voir les {0} pistes', r.tracks.length));
+    box.replaceChildren(el('h2', { class: 'nfo-h nd-h' }, el('a', { href: `#/navidrome?q=${enc(q)}` }, 'Navidrome')),
+      ...artistChips(r.artists),
+      ...(albums.length ? [el('p', { class: 'grp-kinds direct' }, el('span', { class: 'muted' }, tr('Albums') + ' '),
+        ...albums.map((a) => el('a', { class: 'chip', href: `#/navidrome/album/${enc(a.id)}` }, [a.artist, a.name].filter(Boolean).join(' - '))))] : []),
+      list, ...(more ? [el('p', { class: 'nd-more-row' }, more)] : []),
+      el('h2', { class: 'nfo-h nd-h' }, tr('Bibliothèque')));
+    watch.mark();
+  }).catch((err) => { if (!dead) box.replaceChildren(el('p', { class: 'grp-kinds muted', role: 'status' }, err.message)); });
+  return () => { dead = true; watch.stop(); };
+}
 
 export function render(container, params) {
   const status = el('p', { class: 'status', role: 'status' }, tr('Chargement…'));
@@ -103,8 +136,7 @@ export function render(container, params) {
       trackRows(list, newestFirst(r.tracks), true);
       r.albums = newestFirst(r.albums.filter((x) => x.songs > 1)); // un album d'un seul morceau : déjà dans les pistes
       body.replaceChildren(
-        ...(r.artists.length ? [el('p', { class: 'grp-kinds direct' }, el('span', { class: 'muted' }, tr('Artistes') + ' '),
-          ...r.artists.map((x) => el('a', { class: 'chip', href: `#/navidrome/artist/${enc(x.id)}` }, x.name, el('small', {}, ` ${x.albums ?? ''}`))))] : []),
+        ...artistChips(r.artists),
         ...(r.albums.length ? [el('h2', { class: 'nfo-h nd-h' }, tr('Albums')), el('ul', { class: 'fest-wall' }, r.albums.map(albumTile))] : []),
         ...(r.tracks.length ? [el('h2', { class: 'nfo-h nd-h' }, tr('Pistes')), list] : []));
       status.textContent = r.artists.length || r.albums.length || r.tracks.length ? '' : tr('Aucun résultat');

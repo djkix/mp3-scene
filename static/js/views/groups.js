@@ -18,11 +18,12 @@ const KINDS = { groups: ['Groupes', 'Groupe', 'grp', 'grp'], artists: ['Artistes
 const TABS = [['artists', 'Artistes'], ['titles', 'Titres'], ['genres', 'Genres'], ['years', 'Années'], ['categories', 'Catégories'], ['series', 'Séries'], ['labels', 'Labels'], ['groups', 'Groupes']];
 // onglet Navidrome en dernier, seulement si le serveur en a un de configuré (demandé une fois par session)
 let navidromeOn = null;
+export const hasNavidrome = () => (navidromeOn ??= api('/navidrome/status').then((s) => s.enabled).catch(() => false));
 export const tabs = (current, genre = '', year = '') => {
   const bar = el('div', { class: 'tabs', role: 'tablist', 'aria-label': tr('Explorer') },
     TABS.map(([k, label]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(k === current),
       onclick: () => { location.hash = `#/${k}` + qs({ genre: k === 'genres' ? '' : genre, year }); } }, tr(label))));
-  (navidromeOn ??= api('/navidrome/status').then((s) => s.enabled).catch(() => false)).then((on) => {
+  hasNavidrome().then((on) => {
     if (on) bar.append(el('button', { type: 'button', role: 'tab', class: 'tab-nd', 'aria-selected': String(current === 'navidrome'),
       onclick: () => { location.hash = '#/navidrome'; } }, 'Navidrome'));
   });
