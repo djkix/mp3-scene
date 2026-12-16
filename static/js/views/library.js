@@ -6,11 +6,14 @@ import { releaseList } from './releases.js';
 import { navBar } from './admin.js';
 import { picker, findCover } from './release.js';
 import { player } from '../player.js';
+import { hasNavidrome } from './groups.js';
+import { ndHref } from './tracklist.js';
 import { area, columns, donut, shares, stacked } from '../charts.js';
 
 const KINDS = [['no_nfo', 'Sans NFO'], ['no_tags', 'Sans tags'], ['unreadable', 'Pistes illisibles'], ['low_bitrate', 'Débit inférieur à 192 kbit/s'],
   ['no_year', 'Sans année'], ['no_genre', 'Sans genre'], ['no_cover', 'Sans pochette'], ['no_tracks', 'Sans piste'], ['no_artist', 'Sans artiste'],
-  ['live_in_singles', 'Lives dans le dossier Singles'], ['dupes', 'Doublons possibles']];
+  ['live_in_singles', 'Lives dans le dossier Singles'], ['dupes', 'Doublons possibles'],
+  ['nd_dupes', 'Artistes Navidrome en double']]; // seulement si Navidrome est configuré ; compté à l'ouverture
 const tabBtn = (label, on, hash) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(on),
   onclick: () => { location.hash = hash; } }, label);
 
@@ -33,6 +36,7 @@ const hours = (s) => (s >= 3600 ? `${Math.round(s / 360) / 10} h` : s >= 60 ? `$
 const link = (href, text) => el('a', { href }, text);
 // une piste du classement : lue seule, retrouvée dans sa release
 async function playTrack(r) {
+  if (r.song) return player.playTracks([r.song], 0);
   try {
     const track = (await api(`/releases/${r.release_id}`)).tracks.find((x) => x.id === r.id);
     if (track) player.playTracks([track], 0);
@@ -93,7 +97,7 @@ function stats(box, isDead) {
     ranks.replaceChildren(...(u ? [block(tr('Artistes les plus écoutés'), u.artists, (r) => link(`#/artists/${encodeURIComponent(r.name)}`, r.name), t),
       block(tr('Releases les plus écoutées'), u.releases, (r) => link(relHref(r.name, r.id), relName(r.name)), t, false,
         (r) => document.dispatchEvent(new CustomEvent('play-release', { detail: { releaseId: r.id } }))),
-      block(tr('Pistes les plus écoutées'), u.tracks, (r) => link(relHref(r.release_name, r.release_id), r.name), t, false, playTrack), block(tr('Par utilisateur'), u.users, undefined, t)] : []),
+      block(tr('Pistes les plus écoutées'), u.tracks, (r) => link(r.song ? ndHref(r.song) : relHref(r.release_name, r.release_id), r.name), t, false, playTrack), block(tr('Par utilisateur'), u.users, undefined, t)] : []),
     ...(s ? [block(tr('Par genre'), s.genres), block(tr('Par groupe'), s.groups)] : []));
   }
   const pct = (a, b) => (b ? ` (${Math.round(100 * a / b)} %)` : '');
@@ -160,6 +164,29 @@ function unreadable(body, isDead, recount) {
   load();
 }
 
+// Artistes de Navidrome au même nom à un accent ou un signe près. L'application les montre sans toucher aux fichiers :
+// c'est dans leurs tags que le nom se corrige.
+function ndDupes(body, isDead) {
+  const rows = el('tbody'), msg = el('p', { class: 'status', role: 'status' }, tr('Chargement…'));
+  const table = el('div', { class: 'table-wrap' }, el('table', { class: 'groups' }, rows));
+  const count = () => { msg.textContent = rows.children.length ? tr('{0} noms en double', rows.children.length) : tr('Aucun artiste en double.'); };
+  body.replaceChildren(el('p', { class: 'hint' }, tr('Le nom le plus fourni est en premier ; les autres sont à corriger dans les tags des fichiers. Navidrome réunit ensuite les fiches tout seul.')), msg, table);
+  api('/navidrome/duplicates').then((list) => {
+    if (isDead()) return;
+    rows.replaceChildren(...list.map((g) => {
+      const line = el('tr', {}, el('td', {}, el('span', { class: 'grp-kinds direct' }, g.names.map((a) =>
+        el('a', { class: 'chip', href: `#/navidrome/artist/${encodeURIComponent(a.id)}` }, a.name, el('small', {}, ` ${a.albums}`), a.odd ? el('small', {}, ` ${tr('caractères cachés')}`) : null)))),
+      el('td', { class: 'num' }, el('button', { type: 'button', class: 'icon', title: tr('Ce ne sont pas des doublons'), 'aria-label': tr('Ce ne sont pas des doublons'), onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        try { await api(`/navidrome/duplicates?key=${encodeURIComponent(g.key)}`, { method: 'DELETE' }); line.remove(); count(); }
+        catch (err) { player.flash(err.message); line.querySelector('button').disabled = false; }
+      } }, '✕')));
+      return line;
+    }));
+    count();
+  }).catch((err) => { if (!isDead()) msg.textContent = err.message; });
+}
+
 export function render(container, params) {
   let dead = false, dispose = null;
   const quality = params.tab === 'quality';
@@ -173,14 +200,18 @@ export function render(container, params) {
   if (!quality) stats(body, () => dead);
   else {
     // mobile : les mêmes contrôles dans une liste déroulante (le bandeau d'onglets débordait de l'écran)
-    const text = (counts, k, label) => (counts ? `${tr(label)} (${counts[k]})` : tr(label));
+    const text = (counts, k, label) => (counts && k in counts ? `${tr(label)} (${counts[k]})` : tr(label));
+    let nd = kind === 'nd_dupes', last = null;
+    const shown = () => KINDS.filter(([k]) => k !== 'nd_dupes' || nd);
     const paint = (counts) => kinds.replaceChildren(
       el('select', { class: 'ad-pick', 'aria-label': tr('Contrôle qualité'), onchange: (e) => { location.hash = `#/library?tab=quality&kind=${e.target.value}`; } },
-        KINDS.map(([k, label]) => el('option', { value: k, selected: k === kind }, text(counts, k, label)))),
-      ...KINDS.map(([k, label]) => tabBtn(text(counts, k, label), k === kind, `#/library?tab=quality&kind=${k}`)));
+        shown().map(([k, label]) => el('option', { value: k, selected: k === kind }, text(counts, k, label)))),
+      ...shown().map(([k, label]) => tabBtn(text(counts, k, label), k === kind, `#/library?tab=quality&kind=${k}`)));
     paint(null);
-    const recount = () => api('/admin/quality').then((c) => { if (!dead) paint(c); }).catch(() => {});
+    const recount = () => api('/admin/quality').then((c) => { last = c; if (!dead) paint(c); }).catch(() => {});
     recount();
+    hasNavidrome().then((on) => { if (on && !nd && !dead) { nd = true; paint(last); } });
+    if (kind === 'nd_dupes') { ndDupes(body, () => dead); return () => { dead = true; }; }
     if (kind === 'unreadable') { unreadable(body, () => dead, recount); return () => { dead = true; }; }
     // correction en lot : cocher des releases, puis leur donner le même artiste, la même catégorie ou le même genre
     const list = el('div');

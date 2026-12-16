@@ -79,6 +79,10 @@ function detail(container, kind, params) {
   const sub = family ? params.sub || '' : '';
   const blocks = el('div', { class: 'tabs cats subs', role: 'tablist', 'aria-label': tr(kind === 'labels' ? 'Labels' : 'Genres') });
   let dead = false, disposeList = null, genreNames = [];
+  // artiste : ses morceaux dans Navidrome, au-dessus de ses releases (la liste défile sans fin)
+  const nd = kind === 'artists' && !other && !params.genre && !params.year && el('div');
+  let ndStop = null;
+  if (nd) import('./navidrome.js').then((m) => { if (!dead) ndStop = m.artistBlock(nd, name); }).catch(() => {}); // facultatif
   if (info) api('/group-info?' + new URLSearchParams({ by, name, ...(sub && { sub }) })).then((g) => {
     if (dead) return;
     if (family) {
@@ -109,7 +113,7 @@ function detail(container, kind, params) {
   }).catch(() => {}); // facultatif
   container.replaceChildren(
     el('h1', { class: 'grp-title' }, el('a', { href: `#/${kind}` + qs({ genre: params.genre, year: params.year }) }, tr(tab)), ' › ', kind === 'artists' ? artistLabel(name) : name, ' ', kind === 'artists' || info ? null : total),
-    ...(family ? [blocks] : []), ...(kind === 'artists' ? [top, head] : []), ...(info ? [info, gaps] : []), ...(kind === 'artists' && !other ? [years] : []), list);
+    ...(family ? [blocks] : []), ...(kind === 'artists' ? [top, head] : []), ...(info ? [info, gaps] : []), ...(kind === 'artists' && !other ? [years, ...(nd ? [nd] : [])] : []), list);
   // chronologie : une pastille par année avec son nombre de releases ; un clic filtre la liste sur cette année
   if (kind === 'artists' && !other) api('/groups?' + new URLSearchParams({ by: 'year', artist: name })).then((rows) => {
     if (rows.length < 2) return;
@@ -150,7 +154,8 @@ function detail(container, kind, params) {
   if (kind !== 'artists') api('/groups?' + one)
     .then(([g]) => { total.textContent = g ? `${count(g.releases)} · ${fmtSize(g.size)}` : ''; }).catch(() => {});
   if (family) return () => { dead = true; disposeList?.(); };
-  return releases.render(list, { ...params, q: '', pin: appears ? { key: other, value: name, base, extra: { in: params.in } } : { key: pin, value: name, base } });
+  const stop = releases.render(list, { ...params, q: '', pin: appears ? { key: other, value: name, base, extra: { in: params.in } } : { key: pin, value: name, base } });
+  return () => { dead = true; ndStop?.(); stop?.(); };
 }
 
 // Sorties d'un label sur Discogs absentes de la bibliothèque, les plus récentes d'abord ; un second clic referme

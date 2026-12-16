@@ -194,19 +194,29 @@ const LIGHT = new Set(['m4a', 'mp4', 'ogg', 'opus']);
 const NATIVE = { flac: 'audio/flac', wav: 'audio/wav', m4a: 'audio/mp4', mp4: 'audio/mp4', ogg: 'audio/ogg', opus: 'audio/ogg; codecs=opus' };
 const probe = typeof Audio === 'function' ? new Audio() : null;
 // piste de Navidrome (onglet Navidrome) : relayée par le serveur ; MP3 et formats lisibles ici tels quels, le reste
-// converti en MP3 par Navidrome. Pas de paroles, forme d'onde, chapitres, favoris ni historique pour elle.
+// converti en MP3 par Navidrome. Pas de paroles, forme d'onde, chapitres ni favoris pour elle.
 const local = (t) => !!t && !t.nd;
 export const coverOf = (t) => (t.nd ? t.cover || '' : `/api/releases/${t.release_id}/cover`);
+// Économie de données : débit demandé au serveur, ou 0 (fichier habituel). Chrome sur Android dit si la connexion est
+// mobile : le réglage ne joue alors que hors Wi-Fi ; ailleurs (iPhone, ordinateur), tant qu'il est activé. Une piste déjà
+// aussi légère n'est pas convertie.
+const net = navigator.connection;
+const knowsNet = () => !!net?.type && net.type !== 'unknown';
+const saving = () => prefs.saver > 0 && (!knowsNet() || net.type === 'cellular');
+const saverRate = (t) => (saving() && !(t.bitrate && t.bitrate <= prefs.saver * 1100) ? prefs.saver : 0);
 // `direct` : piste lue en flux (lancée, ou pas encore téléchargée d'avance). Un FLAC ou un WAV y est lu tel quel quand
 // ce navigateur sait le lire : sa conversion en MP3 se fait d'un bloc avant d'envoyer le premier octet (attente de
 // plusieurs secondes, et un 503 si une autre conversion occupe le serveur, pris pour une piste illisible et sautée).
 // Les pistes téléchargées d'avance (buffer) restent converties : l'attente y est cachée, et elles sont plus légères.
 // ponytail: la piste lancée pèse le poids du FLAC (~1 Mbit/s) ; convertir au fil de l'eau si les données mobiles gênent
 function streamUrl(t, direct = false) {
+  const kbps = saverRate(t);
   if (t.nd) {
+    if (kbps) return `/api/navidrome/stream/${encodeURIComponent(t.nd)}?kbps=${kbps}`;
     const type = t.suffix === 'mp3' ? 'audio/mpeg' : NATIVE[t.suffix];
     return `/api/navidrome/stream/${encodeURIComponent(t.nd)}${type && probe?.canPlayType(type) ? '?original=1' : ''}`;
   }
+  if (kbps) return `/api/tracks/${encodeURIComponent(t.id)}/stream?kbps=${kbps}`;
   const ext = String(t.filename || '').split('.').pop().toLowerCase();
   const type = (prefs.original || direct || LIGHT.has(ext) || t.duration >= LONG) && NATIVE[ext];
   return `/api/tracks/${encodeURIComponent(t.id)}/stream${type && probe?.canPlayType(type) ? '?original=1' : ''}`;
@@ -352,8 +362,9 @@ function swap(x) {
 // jusqu'au rechargement de la page.
 // ponytail: nivellement = compresseur (réduit les écarts de volume), pas une analyse ReplayGain piste par piste.
 const PREFS = KEY + '.audio';
-const prefs = { eq: [0, 0, 0], level: false, fade: 0, original: false, awake: true, norm: true, skip: true, speed: 1, cont: true };
+const prefs = { eq: [0, 0, 0], level: false, fade: 0, original: false, awake: true, norm: true, skip: true, speed: 1, cont: true, saver: 0 };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS))); } catch { /* absent ou corrompu */ }
+if (![0, 128, 192].includes(prefs.saver)) prefs.saver = 0;
 if (!Array.isArray(prefs.eq) || prefs.eq.length !== 3) prefs.eq = [0, 0, 0];
 let ctx = null, fx = null;
 const SPEEDS = [0.9, 0.95, 1, 1.05, 1.1, 1.25, 1.5];
@@ -570,6 +581,19 @@ function openAudioPrefs() {
       applyPrefs();
       [...speeds.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
     } }, `×${String(x).replace('.', tr(','))}`)));
+  const savers = el('div', { class: 'fx-seg', role: 'group', 'aria-label': tr('Économie de données') }, [0, 128, 192].map((k) =>
+    el('button', { type: 'button', 'aria-pressed': String(prefs.saver === k), onclick: (e) => {
+      prefs.saver = k;
+      applyPrefs();
+      paintSaver();
+      [...savers.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
+    } }, k ? `${k} kbit/s` : tr('Non'))));
+  const saverNow = el('p', { class: 'hint', role: 'status' });
+  const paintSaver = () => {
+    saverNow.hidden = !prefs.saver;
+    saverNow.textContent = saving() ? tr('Active : la prochaine piste sera convertie.') : tr('En attente : vous êtes en Wi-Fi.');
+  };
+  paintSaver();
   // explications repliées derrière un « ? » : un appui les affiche sous la ligne (une infobulle ne s'ouvre pas au doigt)
   const help = (text) => {
     const note = el('p', { class: 'hint', hidden: true }, text);
@@ -586,6 +610,8 @@ function openAudioPrefs() {
   const [awakeHelp, awakeNote] = help(tr('Dans l’application installée sur l’écran d’accueil, l’écran ne se met pas en veille tant qu’elle est affichée. Sans effet dans un onglet du navigateur.'));
   const [speedHelp, speedNote] = help(tr('Accélère ou ralentit la lecture sans changer la hauteur du son : un peu pour caler un tempo, plus pour une émission parlée. Sans effet pendant une diffusion Chromecast.'));
   const [origHelp, origNote] = help(tr('Sans ce réglage, ces fichiers sont écoutés convertis en MP3 320 kbit/s, plus légers. Il s’applique à partir de la piste suivante.'));
+  const [saverHelp, saverNote] = help(tr('Les pistes plus lourdes sont converties par le serveur en MP3 au débit choisi, à partir de la piste suivante.') + ' '
+    + (knowsNet() ? tr('Sans effet en Wi-Fi.') : tr('Cet appareil n’indique pas s’il est en Wi-Fi : le réglage s’applique tant qu’il est activé.')));
   fxDlg.replaceChildren(el('h2', {}, tr('Réglages audio')),
     el('div', { class: 'fx' },
       el('h3', {}, tr('Égaliseur'), eqHelp), eqNote, slider(tr('Graves'), 0), slider(tr('Médiums'), 1), slider(tr('Aigus'), 2),
@@ -603,11 +629,12 @@ function openAudioPrefs() {
       el('h3', {}, tr('Qualité')),
       el('label', { class: 'fx-line' }, el('span', {}, tr('Qualité d’origine pour les FLAC, WAV et M4A'), origHelp), el('input', { type: 'checkbox', class: 'switch', role: 'switch',
         checked: prefs.original, onchange: (e) => { prefs.original = e.target.checked; applyPrefs(); } })), origNote,
+      el('div', { class: 'fx-line' }, el('span', {}, tr('Économie de données'), saverHelp), savers), saverNote, saverNow,
       ...(canWake ? [el('h3', {}, tr('Écran')),
         el('label', { class: 'fx-line' }, el('span', {}, tr('Garder l’écran allumé'), awakeHelp), el('input', { type: 'checkbox', class: 'switch', role: 'switch',
           checked: prefs.awake, onchange: (e) => { prefs.awake = e.target.checked; applyPrefs(); } })), awakeNote] : [])),
     el('div', { class: 'fx-foot' },
-      el('button', { type: 'button', onclick: () => { prefs.eq = [0, 0, 0]; prefs.level = false; prefs.fade = 0; prefs.original = false; prefs.norm = true; prefs.skip = true; prefs.speed = 1; prefs.cont = true; applyPrefs(); openAudioPrefs(); } }, tr('Réinitialiser')),
+      el('button', { type: 'button', onclick: () => { prefs.eq = [0, 0, 0]; prefs.level = false; prefs.fade = 0; prefs.original = false; prefs.norm = true; prefs.skip = true; prefs.speed = 1; prefs.cont = true; prefs.saver = 0; applyPrefs(); openAudioPrefs(); } }, tr('Réinitialiser')),
       el('button', { type: 'button', class: 'primary', onclick: () => fxDlg.close() }, tr('Fermer'))));
   if (!fxDlg.open) fxDlg.showModal();
 }
@@ -1053,7 +1080,7 @@ function offerResume(t) {
 
 // Temps réellement écouté de la piste lancée : relevé à chaque avancée de la lecture, envoyé au serveur toutes les 30 s,
 // à la pause, au changement de piste et quand la page se ferme.
-let heard = null; // { id, meter, sent, ready : l'écoute est bien inscrite }
+let heard = null; // { id, path (route de l'écoute), meter, sent, ready : l'écoute est bien inscrite }
 function listen() {
   if (!heard || player.queue.current()?.id !== heard.id) return;
   heard.meter.sample(Date.now(), position(), playing(), (!backend && audio.playbackRate) || 1);
@@ -1064,7 +1091,7 @@ function sendHeard() {
   if (!h || seconds <= h.sent) return;
   const before = h.sent;
   h.sent = seconds;
-  h.ready.then((ok) => ok && api(`/history/${h.id}`, { method: 'PUT', body: { seconds }, keepalive: true }))
+  h.ready.then((ok) => ok && api(h.path, { method: 'PUT', body: { seconds }, keepalive: true }))
     .catch(() => { h.sent = before; }); // réseau coupé : le total repart au prochain envoi
 }
 
@@ -1135,7 +1162,8 @@ function update() {
   if (t && on && t.id !== logged) { // une fois par piste lancée, en local comme en cast ; un échec est sans conséquence
     logged = t.id;
     sendHeard(); // la piste précédente
-    heard = local(t) ? { id: t.id, meter: new Meter(), sent: 0, ready: api(`/history/${t.id}`, { method: 'POST' }).then(() => true, () => false) } : null;
+    const path = t.nd ? `/navidrome/history/${encodeURIComponent(t.nd)}` : `/history/${t.id}`;
+    heard = { id: t.id, path, meter: new Meter(), sent: 0, ready: api(path, { method: 'POST' }).then(() => true, () => false) };
   }
   listen();
   if (!on) sendHeard();

@@ -774,7 +774,7 @@ def test_truncated_artist_search_original_stream_and_custom_cover(admin_client, 
     c = db.connect(settings.data_dir)
     scan_structure(c, settings.music_root, now=5000.0); scan_tags(c, settings.music_root); c.commit()
     hit = user_client.get("/api/tracks?q=fisher").json()["items"]
-    assert [x["title"] for x in hit] == ["Dajae - Everyday My Life (Cevin fisher mix)"] and len("Dajae - Everyday My Life (Cevi") == 30 and user_client.get("/api/tracks?q=zzz").json()["items"] == []
+    assert [x["title"] for x in hit] == ["Dajae - Everyday My Life (Cevin Fisher Mix)"] and len("Dajae - Everyday My Life (Cevi") == 30 and user_client.get("/api/tracks?q=zzz").json()["items"] == []
     # pochette déposée à la main : réservée à l'administrateur, validée, servie avant celle du dossier, retirable
     rid = hit[0]["release_id"]
     png = io.BytesIO(); Image.new("RGB", (2400, 1200), (200, 30, 30)).save(png, "PNG")

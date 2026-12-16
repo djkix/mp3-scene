@@ -1,12 +1,14 @@
 import io
 import os
 import shutil
+import subprocess
 import time
 import zipfile
 from pathlib import Path
 
 import pytest
 
+from app import db
 from app.security import CAST_TTL, sign_track
 
 A = "Singles/A/A-Trak--Ibanez-(SP983)-WEB-2015-WUS"
@@ -351,3 +353,23 @@ def test_thumb_from_truncated_jpeg(user_client, settings, library):
     (settings.music_root / A / "cover.jpg").write_bytes(buf.getvalue()[: len(buf.getvalue()) * 2 // 3])  # téléchargement incomplet
     r = user_client.get(f"/api/releases/{a}/thumb")
     assert r.status_code == 200 and Image.open(io.BytesIO(r.content)).size == (128, 128)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg absent")
+def test_data_saver_converts_on_the_fly_with_seeking(user_client, settings, tid):
+    """Économie de données : taille annoncée d'avance, et chaque plage demandée a exactement la sienne."""
+    conn = db.connect(settings.data_dir)
+    path, rel = conn.execute("SELECT r.path, t.relpath FROM tracks t JOIN releases r ON r.id=t.release_id WHERE t.id=?", (tid,)).fetchone()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=440:duration=20", "-b:a", "320k", str(settings.roots.safe(path, rel))], check=True)
+    conn.execute("UPDATE tracks SET duration=20 WHERE id=?", (tid,))
+    conn.commit()
+    url, total = f"/api/tracks/{tid}/stream", 20 * 16000
+    r = user_client.get(url, params={"kbps": 128})
+    assert r.status_code == 200 and len(r.content) == total == int(r.headers["content-length"]) and r.headers["accept-ranges"] == "bytes"
+    assert r.content[0] == 0xFF and r.content[1] & 0xE0 == 0xE0  # une trame MP3
+    r = user_client.get(url, params={"kbps": 128}, headers={"Range": "bytes=160000-"})
+    assert r.status_code == 206 and r.headers["content-range"] == f"bytes 160000-{total - 1}/{total}" and len(r.content) == 160000
+    assert r.content[0] == 0xFF and r.content[:100000].count(b"\0" * 2000) == 0  # du son à partir de là, pas du vide
+    assert len(user_client.get(url, params={"kbps": 192}, headers={"Range": "bytes=0-1"}).content) == 2
+    assert user_client.get(url, params={"kbps": 128}, headers={"Range": f"bytes={total}-"}).status_code == 416
+    assert user_client.get(url, params={"kbps": 64}).status_code == 422

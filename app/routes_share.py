@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from . import db, navidrome
 from .deps import MAX_INT, Id, current_user, get_conn
+from .naming import capitals
 from .routes_media import COVER_CACHE, _find_cover, _track_file
 from .security import SHARE_TTL, check_share
 
@@ -18,14 +19,14 @@ public_router = APIRouter()  # hors /api/ : sans session, protégé par le jeton
 SHARE_PAGE = __import__("pathlib").Path(__file__).resolve().parent.parent / "static" / "share.html"
 
 # pistes d'un partage, dans l'ordre d'écoute
-TRACKS = {"r": "SELECT t.id, t.title, t.artist, t.duration, t.relpath FROM tracks t WHERE t.release_id=?"
+TRACKS = {"r": "SELECT t.id, capitals(t.title) AS title, t.artist, t.duration, t.relpath FROM tracks t WHERE t.release_id=?"
                " ORDER BY t.disc, t.relpath",
-          "p": "SELECT t.id, t.title, t.artist, t.duration, t.relpath FROM playlist_tracks pt JOIN tracks t"
+          "p": "SELECT t.id, capitals(t.title) AS title, t.artist, t.duration, t.relpath FROM playlist_tracks pt JOIN tracks t"
                " ON t.id=pt.track_id WHERE pt.playlist_id=? ORDER BY pt.position, t.id",
-          "t": "SELECT t.id, t.title, t.artist, t.duration, t.relpath FROM tracks t WHERE t.id=?"}
+          "t": "SELECT t.id, capitals(t.title) AS title, t.artist, t.duration, t.relpath FROM tracks t WHERE t.id=?"}
 # morceau Navidrome : `item` est son identifiant Subsonic, son nom est gardé avec le lien
 NAME = {"r": "SELECT name FROM releases WHERE id=?", "p": "SELECT name FROM playlists WHERE id=?",
-        "t": "SELECT COALESCE(NULLIF(artist, '') || ' - ', '') || COALESCE(NULLIF(title, ''), relpath) AS name FROM tracks WHERE id=?",
+        "t": "SELECT COALESCE(NULLIF(artist, '') || ' - ', '') || COALESCE(NULLIF(capitals(title), ''), relpath) AS name FROM tracks WHERE id=?",
         "n": "SELECT name FROM shares WHERE kind='n' AND nd=? LIMIT 1"}
 KINDS = {"r": "release", "p": "playlist", "t": "track", "n": "navidrome"}
 
@@ -55,7 +56,7 @@ def create_share(body: Share, request: Request, user=Depends(current_user), conn
     kind, name = body.kind[0], None
     if kind == "n":
         song = _nd_song(request, body.nd)
-        name = " - ".join(x for x in (song.get("artist"), song.get("title") or song.get("path", "").rsplit("/", 1)[-1]) if x)
+        name = " - ".join(x for x in (song.get("artist"), capitals(song.get("title")) or song.get("path", "").rsplit("/", 1)[-1]) if x)
     elif conn.execute(NAME[kind] + (" AND user_id=? AND rules IS NULL" if kind == "p" else ""),
                       (body.id, user["id"]) if kind == "p" else (body.id,)).fetchone() is None:
         raise HTTPException(404, "Élément introuvable.")
@@ -75,7 +76,7 @@ def list_shares(request: Request, user=Depends(current_user), conn=Depends(get_c
     return [{"id": r["id"], "kind": KINDS[r["kind"]], "name": r["name"],
              "url": f"{base}/s/{r['token']}", "created_at": r["created_at"], "expires_at": r["expires_at"],
              "opens": r["opens"]} for r in conn.execute(
-        "SELECT s.id, s.kind, s.token, s.created_at, s.expires_at, s.opens, COALESCE(r.name, p.name, COALESCE(NULLIF(t.artist, '') || ' - ', '') || COALESCE(NULLIF(t.title, ''), t.relpath), s.name)"
+        "SELECT s.id, s.kind, s.token, s.created_at, s.expires_at, s.opens, COALESCE(r.name, p.name, COALESCE(NULLIF(t.artist, '') || ' - ', '') || COALESCE(NULLIF(capitals(t.title), ''), t.relpath), s.name)"
         " AS name FROM shares s LEFT JOIN releases r ON s.kind='r' AND r.id=s.item_id"
         " LEFT JOIN playlists p ON s.kind='p' AND p.id=s.item_id LEFT JOIN tracks t ON s.kind='t' AND t.id=s.item_id WHERE s.user_id=? AND s.expires_at>=?"
         " ORDER BY s.created_at DESC, s.id DESC", (user["id"], time.time()))]
@@ -157,7 +158,7 @@ def share_info(token: str, request: Request):
             raise HTTPException(404, "Lien de partage invalide ou expiré.")
         if kind == "n":
             song = _nd_song(request, item_id)
-            tracks = [{"id": item_id, "title": song.get("title") or row["name"], "artist": song.get("artist"),
+            tracks = [{"id": item_id, "title": capitals(song.get("title")) or row["name"], "artist": song.get("artist"),
                        "duration": song.get("duration")}]
         else:
             tracks = [{"id": t["id"], "title": t["title"] or t["relpath"].rsplit("/", 1)[-1], "artist": t["artist"],

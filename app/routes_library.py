@@ -6,6 +6,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 from collections import Counter
 from typing import Annotated, Literal
 
@@ -14,8 +15,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from PIL import Image
 
-from . import artists, coversearch, db, lyrics, naming, nfo, security
-from .naming import complete_title, festival, festival_key, radio as radio_show
+from . import artists, coversearch, db, letters, lyrics, naming, nfo, security
+from .naming import capitals, complete_title, festival, festival_key, radio as radio_show
 from .routes_media import DECODE, IMAGE_ERRORS
 from .deps import MAX_INT, Id, current_user, get_conn
 
@@ -66,10 +67,17 @@ def _order(sort: str | None, direction: str, default: str) -> str:
 
 
 def _fts_query(q: str) -> str:
-    words = [w for w in _WORDS.split(q) if w]
-    if not words:
-        return ""
-    return " ".join(f'"{w}"' for w in words) + "*"
+    words = [w for w in _WORDS.split(unicodedata.normalize("NFC", q)) if w]
+    # chaque mot tel qu'écrit (texte des NFO) ou sans ses lettres spéciales (noms de release, voir letters.py) ; le
+    # dernier est un début de mot
+    ends = [""] * (len(words) - 1) + ["*"]
+    return " AND ".join("(" + " OR ".join(f'"{x}"{end}' for x in dict.fromkeys((w, letters.plain(w)))) + ")" for w, end in zip(words, ends))
+
+
+def _contains(word: str, *cols: str) -> tuple[str, list[str]]:
+    """Condition SQL « l'une de ces colonnes contient ce mot », sans casse, accents ni lettres spéciales."""
+    motifs = letters.globs(word)
+    return "(" + " OR ".join(f"{c} GLOB ?" for c in cols for _ in motifs) + ")", motifs * len(cols)
 
 
 def _release(row) -> dict:
@@ -85,7 +93,7 @@ def _release(row) -> dict:
 def _track(row) -> dict:
     d = dict(row)
     d["filename"] = d.pop("relpath").rsplit("/", 1)[-1]
-    d["title"] = complete_title(d.get("title"), d["filename"])  # tag ID3v1 coupé à 30 caractères
+    d["title"] = capitals(complete_title(d.get("title"), d["filename"]))  # tag ID3v1 coupé à 30 caractères
     d["artist"] = complete_title(d.get("artist"), d["filename"], artist=True)
     d["favorite"] = bool(d["favorite"])
     return d
@@ -300,7 +308,7 @@ def titles(genre: Many = None, year: Years = None, decade: Years = None, categor
     # trois niveaux : le titre nettoyé puis sans sa version ne sont calculés qu'une fois par piste
     inner = (f"SELECT {SONG_RAW} AS rr, t.size AS sz FROM tracks t JOIN releases r ON r.id=t.release_id WHERE " + " AND ".join(conds))
     # MATERIALIZED : sans lui, SQLite recopie l'expression du titre à chaque usage (quatre fois plus lent)
-    return [{"name": pretty(r[1]), "releases": r[2], "size": r[3]} for r in conn.execute(
+    return [{"name": capitals(pretty(r[1])), "releases": r[2], "size": r[3]} for r in conn.execute(
         f"WITH s AS MATERIALIZED ({inner}), g AS MATERIALIZED (SELECT {_key('rr', aliases)} AS k, MIN(rr) AS shown, COUNT(*) AS n,"
         f" COALESCE(SUM(sz), 0) AS size FROM s GROUP BY k HAVING k != '' AND {having})"
         # un titre fusionné à la main s'affiche sous le nom de sa cible ; sinon la graphie qui vient en premier
@@ -465,18 +473,22 @@ def search_tracks(q: str = Query("", max_length=200), category: Many = None, gen
     """Recherche dans les tags : chaque mot doit figurer dans le titre ou l'artiste de la piste. Les filtres sont
     ceux des listes de releases, appliqués à la release de la piste. `summary` : au lieu des pistes, leur nombre
     et leur poids par catégorie (la ligne de synthèse de l'onglet Pistes)."""
-    words = [w for w in _WORDS.split(q) if w][:8]
+    words = [w for w in _WORDS.split(unicodedata.normalize("NFC", q)) if w][:8]
     if not words and not mixes and not remixes and not song:
         return [] if summary else {"items": [], "has_more": False}
-    # ponytail: LIKE parcourt toutes les pistes (~0,1 s pour 500 000) ; index FTS sur les pistes si trop lent
+    # ponytail: GLOB parcourt toutes les pistes (~0,2 s pour 360 000) ; index FTS sur les pistes si trop lent
     # un titre ou un artiste de 30 caractères est peut-être coupé (ID3v1) : sa suite est dans le nom du fichier
-    conds = " AND ".join("(t.title LIKE ? OR t.artist LIKE ? OR ((length(t.title)=30 OR length(t.artist)=30)"
-                         " AND t.relpath LIKE ?))" for _ in words)
-    params = [f"%{w}%" for w in words for _ in range(3)]  # mots sans % ni _ : _WORDS les a retirés
+    parts, params = [], []
+    for w in words:
+        (tags, a), (name, b) = _contains(w, "t.title", "t.artist"), _contains(w, "t.relpath")
+        parts.append(f"({tags} OR ((length(t.title)=30 OR length(t.artist)=30) AND {name}))")
+        params += a + b
+    conds = " AND ".join(parts)
     # ou un chapitre d'un long mix (fichier .cue) dont l'artiste et le titre contiennent tous les mots
-    in_chapter = " AND ".join("(c.title LIKE ? OR c.artist LIKE ?)" for _ in words)
+    chap = [_contains(w, "c.title", "c.artist") for w in words]
+    in_chapter = " AND ".join(c for c, _ in chap)
     conds = f"(({conds}) OR t.id IN (SELECT c.track_id FROM chapters c WHERE {in_chapter}))"
-    likes = [f"%{w}%" for w in words for _ in range(2)]
+    likes = [p for _, ps in chap for p in ps]
     params += likes
     if mixes:  # page d'un artiste : les longs mixes où un chapitre est de lui
         # ponytail: égalité à la casse près sur l'artiste du chapitre ; « X feat. Y » n'est pas une apparition de X
@@ -506,7 +518,7 @@ def search_tracks(q: str = Query("", max_length=200), category: Many = None, gen
              "release": f"r.name COLLATE NOCASE {d}"}[sort or ("artist" if song else "title")] + ", t.id"
     page = _page(conn, TRACK_COLS, TRACK_FROM, "WHERE " + conds, params, order, user["id"], offset, limit, _track)
     for item in page["items"]:  # le chapitre trouvé, pour l'afficher et lancer la piste à cet endroit
-        c = conn.execute(f"SELECT c.start, c.artist, c.title FROM chapters c WHERE c.track_id=? AND {in_chapter} ORDER BY c.pos LIMIT 1",
+        c = conn.execute(f"SELECT c.start, c.artist, capitals(c.title) AS title FROM chapters c WHERE c.track_id=? AND {in_chapter} ORDER BY c.pos LIMIT 1",
                          (item["id"], *likes)).fetchone()
         if c:
             item["chapter"] = dict(c)
@@ -1042,16 +1054,17 @@ def series_missing(conn=Depends(get_conn)):
 def suggest(q: str = Query("", max_length=200), conn=Depends(get_conn)):
     """Artistes, labels et séries dont le nom contient tous les mots cherchés, les plus fournis d'abord (cinq de
     chaque) : accès direct à leur page depuis la recherche."""
-    words = [w for w in _WORDS.split(q) if w][:8]
+    words = [w for w in _WORDS.split(unicodedata.normalize("NFC", q)) if w][:8]
     if not words or len("".join(words)) < 2:
         return {"artists": [], "labels": [], "series": [], "didyoumean": None}
 
     def top(col):
+        found = [_contains(w, col) for w in words]
         return [dict(r) for r in conn.execute(
             f"SELECT {col} AS name, COUNT(*) AS releases FROM releases WHERE hidden=0 AND "
-            + " AND ".join(f"{col} LIKE ?" for _ in words) + " GROUP BY 1 ORDER BY releases DESC, 1 COLLATE NOCASE LIMIT 5",
-            [f"%{w}%" for w in words])]  # mots sans % ni _ : _WORDS les a retirés
-    has = lambda name: all(w.casefold() in name.casefold() for w in words)
+            + " AND ".join(c for c, _ in found) + " GROUP BY 1 ORDER BY releases DESC, 1 COLLATE NOCASE LIMIT 5",
+            [p for _, ps in found for p in ps])]
+    has = lambda name: all(letters.plain(w) in letters.plain(name) for w in words)
     every = _all_series(conn)
     out = {"artists": top("COALESCE(tag_artist, artist)"), "labels": top("NULLIF(label, '')"),
            "series": [{"name": g["name"], "releases": g["releases"]} for g in every if has(g["name"])][:5], "didyoumean": None}
@@ -1279,13 +1292,23 @@ def favorite_tracks(offset: int = Query(0, ge=0, le=MAX_INT), limit: int = Query
                  "f.created_at DESC, t.id DESC", user["id"], offset, limit, _track)
 
 
+def _played_tracks(conn, uid: int, rows) -> list[dict]:
+    """Pistes du lecteur pour des lignes de all_plays (`track_id` : bibliothèque, `song` : Navidrome), dans l'ordre."""
+    ids = [r["track_id"] for r in rows if r["track_id"]]
+    found = {r["id"]: _track(r) for r in conn.execute(
+        f"SELECT {TRACK_COLS} FROM {TRACK_FROM} WHERE t.id IN ({','.join('?' * len(ids))})", (uid, *ids))}
+    return [found[r["track_id"]] if r["track_id"] else json.loads(r["song"]) for r in rows]
+
+
 @router.get("/api/history")
 def history(offset: int = Query(0, ge=0, le=MAX_INT), limit: int = Query(50, ge=1, le=MAX_INT),
             user=Depends(current_user), conn=Depends(get_conn)):
     # ponytail: l'historique grossit sans limite (quelques octets par écoute) ; purger par ancienneté si besoin
-    return _page(conn, TRACK_COLS + ", p.played_at", "plays p JOIN " + TRACK_FROM,
-                 "WHERE p.track_id=t.id AND p.user_id=?", [user["id"]], "p.played_at DESC, p.rowid DESC",
-                 user["id"], offset, limit, _track)
+    limit = min(limit, MAX_LIMIT)
+    rows = conn.execute("SELECT track_id, song, played_at FROM all_plays WHERE user_id=? ORDER BY played_at DESC, rid DESC LIMIT ? OFFSET ?",
+                        (user["id"], limit + 1, offset)).fetchall()
+    tracks = _played_tracks(conn, user["id"], rows[:limit])
+    return {"items": [{**t, "played_at": r["played_at"]} for t, r in zip(tracks, rows)], "has_more": len(rows) > limit}
 
 
 @router.get("/api/history/releases")
@@ -1302,7 +1325,7 @@ def stats(days: int = Query(0, ge=0, le=36500), user=Depends(current_user), conn
     """Statistiques d'écoute de l'utilisateur sur les `days` derniers jours (0 : tout l'historique) ; les durées
     sont le temps réellement écouté."""
     uid, since = user["id"], time.time() - days * 86400 if days else 0
-    src = "plays p JOIN tracks t ON t.id=p.track_id JOIN releases r ON r.id=t.release_id"
+    src = "all_plays p"
     where = "WHERE p.user_id=? AND p.played_at>=?"
     total = conn.execute(f"SELECT COUNT(*) AS plays, COALESCE(SUM(p.listened), 0) AS duration FROM {src} {where}",
                          (uid, since)).fetchone()
@@ -1312,23 +1335,22 @@ def stats(days: int = Query(0, ge=0, le=36500), user=Depends(current_user), conn
             f"SELECT {col} AS name, COUNT(*) AS plays FROM {src} {where} AND {col} IS NOT NULL"
             " GROUP BY 1 ORDER BY plays DESC, 1 COLLATE NOCASE LIMIT 10", (uid, since))]
 
-    tracks = [_track(r) for r in conn.execute(
-        f"SELECT {TRACK_COLS}, n.plays FROM (SELECT track_id, COUNT(*) AS plays FROM plays p {where} GROUP BY track_id"
-        f" ORDER BY plays DESC, track_id LIMIT 10) n JOIN {TRACK_FROM} WHERE t.id=n.track_id"
-        " ORDER BY n.plays DESC, t.id", (uid, since, uid))]
+    best = conn.execute(f"SELECT track_id, song, COUNT(*) AS plays FROM {src} {where} GROUP BY track_id, nd"
+                        " ORDER BY plays DESC, track_id, nd LIMIT 10", (uid, since)).fetchall()
+    tracks = [{**t, "plays": r["plays"]} for t, r in zip(_played_tracks(conn, uid, best), best)]
     days = [dict(r) for r in conn.execute(
         f"SELECT strftime('%Y-%m-%d', p.played_at, 'unixepoch', 'localtime') AS name, COUNT(*) AS n, COALESCE(SUM(p.listened), 0) AS duration"
         f" FROM {src} {where} GROUP BY 1 ORDER BY 1 DESC LIMIT 31", (uid, since))]
     # heures d'écoute : jour de la semaine (0 : lundi) × heure, à l'heure locale du serveur (TZ du conteneur)
     hours = [{"d": (int(r[0]) + 6) % 7, "h": int(r[1]), "n": r[2]} for r in conn.execute(
         "SELECT strftime('%w', played_at, 'unixepoch', 'localtime'), strftime('%H', played_at, 'unixepoch', 'localtime'), COUNT(*)"
-        " FROM plays p WHERE p.user_id=? AND p.played_at>=? GROUP BY 1, 2", (uid, since))]
+        " FROM all_plays p WHERE p.user_id=? AND p.played_at>=? GROUP BY 1, 2", (uid, since))]
     months = [dict(r) for r in conn.execute(
         f"SELECT strftime('%Y-%m', p.played_at, 'unixepoch', 'localtime') AS name, COUNT(*) AS n, COALESCE(SUM(p.listened), 0) AS duration"
         f" FROM {src} {where} GROUP BY 1 ORDER BY 1", (uid, since))]
     return {"plays": total["plays"], "duration": total["duration"], "tracks": tracks, "days": days, "hours": hours, "months": months,
-            "artists": top("COALESCE(t.artist, r.tag_artist, r.artist)"), "genres": top("COALESCE(t.genre, r.genre)"),
-            "groups": top("r.grp")}
+            "artists": top("p.artist"), "genres": top("p.genre"),
+            "groups": top("p.grp")}
 
 
 @router.post("/api/history/{track_id}", status_code=204)
@@ -1366,6 +1388,7 @@ def play_error(track_id: Id, code: int = Query(0, ge=0, le=9), user=Depends(curr
 @router.delete("/api/history", status_code=204)
 def clear_history(user=Depends(current_user), conn=Depends(get_conn)):
     conn.execute("DELETE FROM plays WHERE user_id=?", (user["id"],))
+    conn.execute("DELETE FROM nd_plays WHERE user_id=?", (user["id"],))
     conn.commit()
 
 

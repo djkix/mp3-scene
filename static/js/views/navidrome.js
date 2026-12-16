@@ -1,5 +1,5 @@
 // Onglet Navidrome d'Explorer (#/navidrome) : le catalogue du serveur Navidrome, parcouru et écouté dans Mp3 Scene.
-// #/navidrome?view=newest|random|frequent|artists, #/navidrome?q=… (recherche), #/navidrome/album/<id>,
+// #/navidrome?view=newest|random|frequent|artists, #/navidrome?q=… (résultats complets, ouverts depuis la recherche générale), #/navidrome/album/<id>,
 // #/navidrome/artist/<id>. Le serveur Mp3 Scene relaie tout : le navigateur ne connaît ni l'adresse ni le compte.
 import { api, fmtDuration } from '../api.js';
 import { el, noCover, NO_COVER } from '../dom.js';
@@ -55,6 +55,33 @@ const artistChips = (list) => (list.length ? [el('p', { class: 'grp-kinds direct
 // Recherche générale : ce que Navidrome trouve aussi, dans `box` (au-dessus de la liste, qui défile sans fin). Cinq
 // pistes d'abord, les autres d'un clic ; rien si Navidrome n'est pas configuré ou ne trouve rien. Renvoie l'arrêt.
 const FEW = 5;
+function fewTracks(tracks) {
+  const list = el('ul', { class: 'rel-list nd-few' });
+  trackRows(list, newestFirst(tracks), true);
+  if (tracks.length <= FEW) return [list];
+  const more = el('button', { type: 'button', 'aria-expanded': 'false', onclick: () => {
+    const few = list.classList.toggle('nd-few');
+    more.setAttribute('aria-expanded', String(!few));
+    more.textContent = few ? tr('Voir les {0} pistes', tracks.length) : tr('Réduire');
+  } }, tr('Voir les {0} pistes', tracks.length));
+  return [list, el('p', { class: 'nd-more-row' }, more)];
+}
+
+// Page d'un artiste de la bibliothèque : ses morceaux Navidrome, dans `box`. Renvoie l'arrêt.
+export function artistBlock(box, name) {
+  let dead = false;
+  const watch = watchPlaying(box);
+  hasNavidrome().then(async (on) => {
+    if (!on || dead) return;
+    const r = await api(`/navidrome/by-artist?name=${enc(name)}`);
+    if (dead || !r.tracks.length) return;
+    box.replaceChildren(el('h2', { class: 'nfo-h nd-h' }, el('a', { href: `#/navidrome/artist/${enc(r.artists[0].id)}` }, 'Navidrome'), ` ${r.tracks.length}`),
+      ...fewTracks(r.tracks), el('h2', { class: 'nfo-h nd-h' }, tr('Bibliothèque')));
+    watch.mark();
+  }).catch(() => {}); // facultatif
+  return () => { dead = true; watch.stop(); };
+}
+
 export function searchBlock(box, q) {
   let dead = false;
   const watch = watchPlaying(box);
@@ -63,18 +90,11 @@ export function searchBlock(box, q) {
     const r = await api(`/navidrome/search?q=${enc(q)}`);
     const albums = r.albums.filter((x) => x.songs > 1); // un album d'un seul morceau : déjà dans les pistes
     if (dead || !(r.artists.length || albums.length || r.tracks.length)) return;
-    const list = el('ul', { class: 'rel-list nd-few' });
-    trackRows(list, newestFirst(r.tracks), true);
-    const more = r.tracks.length > FEW && el('button', { type: 'button', 'aria-expanded': 'false', onclick: () => {
-      const few = list.classList.toggle('nd-few');
-      more.setAttribute('aria-expanded', String(!few));
-      more.textContent = few ? tr('Voir les {0} pistes', r.tracks.length) : tr('Réduire');
-    } }, tr('Voir les {0} pistes', r.tracks.length));
     box.replaceChildren(el('h2', { class: 'nfo-h nd-h' }, el('a', { href: `#/navidrome?q=${enc(q)}` }, 'Navidrome')),
       ...artistChips(r.artists),
       ...(albums.length ? [el('p', { class: 'grp-kinds direct' }, el('span', { class: 'muted' }, tr('Albums') + ' '),
         ...albums.map((a) => el('a', { class: 'chip', href: `#/navidrome/album/${enc(a.id)}` }, [a.artist, a.name].filter(Boolean).join(' - '))))] : []),
-      list, ...(more ? [el('p', { class: 'nd-more-row' }, more)] : []),
+      ...fewTracks(r.tracks),
       el('h2', { class: 'nfo-h nd-h' }, tr('Bibliothèque')));
     watch.mark();
   }).catch((err) => { if (!dead) box.replaceChildren(el('p', { class: 'grp-kinds muted', role: 'status' }, err.message)); });
@@ -86,11 +106,9 @@ export function render(container, params) {
   const body = el('div');
   const [what, id] = (params.rest || '').split('/');
   const view = VIEWS.some(([k]) => k === params.view) ? params.view : 'newest';
-  const find = el('input', { type: 'search', placeholder: tr('Rechercher dans Navidrome…'), 'aria-label': tr('Rechercher dans Navidrome…'), value: params.q || '' });
-  const form = el('form', { class: 'filters nd-find', onsubmit: (e) => { e.preventDefault(); location.hash = find.value.trim() ? `#/navidrome?q=${enc(find.value.trim())}` : '#/navidrome'; } }, find);
   const views = el('div', { class: 'tabs cats', role: 'tablist', 'aria-label': 'Navidrome' }, VIEWS.map(([k, label]) =>
     el('button', { type: 'button', role: 'tab', 'aria-selected': String(!what && !params.q && k === view), onclick: () => { location.hash = `#/navidrome?view=${k}`; } }, tr(label))));
-  container.replaceChildren(tabs('navidrome'), form, views, status, body);
+  container.replaceChildren(tabs('navidrome'), views, status, body);
   let dead = false;
   const watch = watchPlaying(body);
   const fail = (err) => { if (!dead) status.textContent = err.status === 404 ? tr("Navidrome n'est pas configuré.") : err.message; };

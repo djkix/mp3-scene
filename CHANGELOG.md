@@ -4,6 +4,24 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.35](https://github.com/djkix/mp3-scene/compare/v1.85.34...v1.85.35) (2026-12-16)
+
+### Résumé
+
+**Écoutes Navidrome comptées, économie de données, recherche sans caractères spéciaux.**
+
+- Les pistes Navidrome écoutées entrent dans l'historique et les statistiques, avec le temps réellement écouté.
+  Navidrome compte aussi l'écoute, après la moitié du morceau ou 4 minutes.
+- Page d'un artiste : ses pistes Navidrome s'affichent au-dessus des releases, cinq d'abord, le reste en un clic.
+- Admin › Contrôle qualité : liste des artistes Navidrome en double, avec un bouton pour écarter les faux doublons.
+- Réglages audio : économie de données à 128 ou 192 kbit/s. Sur Android, elle ne s'applique que hors Wi-Fi.
+- Recherche : les caractères spéciaux ne comptent plus. « Sundfør », « Sundfor » et « Sundfoer » donnent les mêmes
+  résultats. L'index est refait une fois au premier démarrage.
+- Onglet Navidrome : le champ de recherche est retiré, la recherche du haut s'en charge.
+- Titres : une majuscule à chaque mot, le reste du mot ne change pas.
+- Pistes affichées « 01 - [Va] » : quand le numéro de piste a pris la place de l'artiste dans les tags, l'artiste et le
+  titre viennent du nom du fichier. Les fichiers ne sont pas modifiés.
+
 ## [1.85.34](https://github.com/djkix/mp3-scene/compare/v1.85.33...v1.85.34) (2026-12-16)
 
 ### Résumé

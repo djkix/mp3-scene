@@ -1,5 +1,6 @@
 from collections import Counter
 import io
+import json
 import os
 import re
 import sqlite3
@@ -199,25 +200,26 @@ def usage(days: int = Query(30, ge=0, le=36500), conn=Depends(get_conn)):
     """Usage de l'application par tous les comptes sur les `days` derniers jours (0 : depuis le début) : écoutes par
     jour et par utilisateur, artistes, releases, pistes et genres les plus écoutés."""
     since = time.time() - days * 86400 if days else 0
-    src = "plays p JOIN tracks t ON t.id=p.track_id JOIN releases r ON r.id=t.release_id"
+    src = "all_plays p"
     rows = lambda sql, *a: [dict(x) for x in conn.execute(sql, (since, *a))]
     top = lambda col, more="", limit=15: rows(  # more : identifiants, pour ouvrir et lire depuis le classement
         f"SELECT {col} AS name, COUNT(*) AS n, COALESCE(SUM(p.listened), 0) AS duration{more} FROM {src} WHERE p.played_at>=?"
         f" AND {col} IS NOT NULL GROUP BY 1 ORDER BY n DESC, 1 COLLATE NOCASE LIMIT {limit}")
     total = conn.execute(f"SELECT COUNT(*) AS plays, COALESCE(SUM(p.listened), 0) AS duration, COUNT(DISTINCT p.user_id) AS active,"
-                         f" COUNT(DISTINCT p.track_id) AS distinct_tracks FROM {src} WHERE p.played_at>=?", (since,)).fetchone()
+                         f" COUNT(DISTINCT COALESCE(p.nd, p.track_id)) AS distinct_tracks FROM {src} WHERE p.played_at>=?", (since,)).fetchone()
     one = lambda sql: conn.execute(sql).fetchone()[0]
     return {**dict(total),
             "accounts": one("SELECT COUNT(*) FROM users"), "playlists": one("SELECT COUNT(*) FROM playlists"),
             "favorites": one("SELECT COUNT(*) FROM favorites"),
             "days": rows("SELECT strftime('%Y-%m-%d', p.played_at, 'unixepoch', 'localtime') AS name, COUNT(*) AS n,"
                          f" COALESCE(SUM(p.listened), 0) AS duration FROM {src} WHERE p.played_at>=? GROUP BY 1 ORDER BY 1 DESC LIMIT 31"),
-            "users": rows("SELECT u.username AS name, COUNT(*) AS n, COALESCE(SUM(p.listened), 0) AS duration FROM plays p"
-                          " JOIN users u ON u.id=p.user_id JOIN tracks t ON t.id=p.track_id WHERE p.played_at>=?"
+            "users": rows("SELECT u.username AS name, COUNT(*) AS n, COALESCE(SUM(p.listened), 0) AS duration FROM all_plays p"
+                          " JOIN users u ON u.id=p.user_id WHERE p.played_at>=?"
                           " GROUP BY u.id ORDER BY n DESC, 1"),
-            "artists": top("COALESCE(t.artist, r.tag_artist, r.artist)"), "releases": top("r.name", ", MAX(r.id) AS id"),
-            "tracks": top("COALESCE(t.artist || ' - ', '') || COALESCE(t.title, t.relpath)", ", MAX(t.id) AS id, t.release_id, r.name AS release_name"),
-            "genres": top("COALESCE(t.genre, r.genre)")}
+            "artists": top("p.artist"), "releases": top("p.release_name", ", MAX(p.release_id) AS id"),
+            "tracks": [{**x, "song": json.loads(x["song"]) if x["song"] else None}
+                       for x in top("p.label", ", MAX(p.track_id) AS id, p.release_id, p.release_name, p.song")],
+            "genres": top("p.genre")}
 
 
 @router.get("/activity")
@@ -227,8 +229,8 @@ def activity(plays: int = Query(1, ge=0, le=1), offset: int = Query(0, ge=0, le=
     `plays`, les écoutes de tous les comptes."""
     sql = "SELECT at, user, action, detail FROM activity"
     if plays:
-        sql += (" UNION ALL SELECT p.played_at, u.username, 'Écoute', COALESCE(t.artist || ' - ', '') || COALESCE(t.title, t.relpath)"
-                " FROM plays p JOIN users u ON u.id=p.user_id JOIN tracks t ON t.id=p.track_id")
+        sql += (" UNION ALL SELECT p.played_at, u.username, 'Écoute', p.label"
+                " FROM all_plays p JOIN users u ON u.id=p.user_id")
     rows = conn.execute(sql + " ORDER BY 1 DESC LIMIT ? OFFSET ?", (limit + 1, offset)).fetchall()
     return {"items": [dict(zip(("at", "user", "action", "detail"), r)) for r in rows[:limit]], "has_more": len(rows) > limit}
 

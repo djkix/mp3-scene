@@ -4,10 +4,36 @@ import re
 import sqlite3
 from pathlib import Path
 
-from app import artists, genres, nfo
-from app.naming import album_like, group, kind, known_show, looks_live, one_song, parse_release_name, radio, unwrap
+from app import artists, genres, letters, nfo
+from app.naming import album_like, capitals, group, kind, known_show, looks_live, one_song, parse_release_name, radio, shifted_tags, unwrap
 
 SCHEMA = Path(__file__).with_name("schema.sql")
+# index de recherche des noms de release : texte aux lettres spéciales réduites, voir letters.index_sql
+_NEW, _OLD = letters.index_sql("new.name"), letters.index_sql("old.name")
+SEARCH_TRIGGERS = f"""
+DROP TRIGGER IF EXISTS releases_ai; DROP TRIGGER IF EXISTS releases_ad; DROP TRIGGER IF EXISTS releases_au;
+CREATE TRIGGER releases_ai AFTER INSERT ON releases BEGIN
+  INSERT INTO releases_fts(rowid, name) VALUES (new.id, {_NEW});
+END;
+CREATE TRIGGER releases_ad AFTER DELETE ON releases BEGIN
+  INSERT INTO releases_fts(releases_fts, rowid, name) VALUES ('delete', old.id, {_OLD});
+END;
+CREATE TRIGGER releases_au AFTER UPDATE OF name ON releases BEGIN
+  INSERT INTO releases_fts(releases_fts, rowid, name) VALUES ('delete', old.id, {_OLD});
+  INSERT INTO releases_fts(rowid, name) VALUES (new.id, {_NEW});
+END;
+"""
+# toutes les écoutes, bibliothèque et Navidrome, avec ce que les statistiques en lisent. Recréée à chaque démarrage, après
+# les migrations : une vue sur une colonne pas encore ajoutée bloquerait les ALTER TABLE
+ALL_PLAYS = """CREATE VIEW all_plays AS
+  SELECT p.user_id, p.played_at, p.listened, p.rowid AS rid, t.id AS track_id, NULL AS nd, NULL AS song,
+    COALESCE(t.artist, r.tag_artist, r.artist) AS artist, COALESCE(t.artist || ' - ', '') || COALESCE(capitals(t.title), t.relpath) AS label,
+    COALESCE(t.genre, r.genre) AS genre, r.grp, r.id AS release_id, r.name AS release_name
+  FROM plays p JOIN tracks t ON t.id=p.track_id JOIN releases r ON r.id=t.release_id
+  UNION ALL
+  SELECT user_id, played_at, listened, id, NULL, nd, song, song->>'$.artist', COALESCE(song->>'$.artist' || ' - ', '') || COALESCE(song->>'$.title', ''),
+    song->>'$.genre', NULL, NULL, NULL
+  FROM nd_plays"""
 VERSION = 1  # PRAGMA user_version ; à incrémenter avec une migration si le schéma change
 
 
@@ -33,7 +59,13 @@ def init(data_dir: Path) -> None:
         for p in data_dir.glob("mp3scene.db*"):  # base créée par une version antérieure (0644) : lisible par l'appli seule
             os.chmod(p, 0o600)
         # base neuve, ou existante non marquée (0) : le schéma actuel est la version 1
+        conn.execute("DROP VIEW IF EXISTS all_plays")  # recréée plus bas
         conn.executescript(SCHEMA.read_text(encoding="utf-8"))
+        # 1.85.35 : recherche sans les lettres spéciales (« Sundfor » trouve « Sundfør ») ; index refait une fois
+        if "search_letters" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
+            conn.executescript("BEGIN IMMEDIATE;" + SEARCH_TRIGGERS + "INSERT INTO releases_fts(releases_fts) VALUES ('delete-all');"
+                               f"INSERT INTO releases_fts(rowid, name) SELECT id, {letters.index_sql('name')} FROM releases;"
+                               "ALTER TABLE scan_state ADD COLUMN search_letters INTEGER; COMMIT;")
         # colonne ajoutée en 1.17.0 ; sans changer VERSION, pour qu'une image plus ancienne ouvre encore la base
         if "has_cover" not in {r[1] for r in conn.execute("PRAGMA table_info(releases)")}:
             conn.execute("ALTER TABLE releases ADD COLUMN has_cover INTEGER")
@@ -135,6 +167,7 @@ def init(data_dir: Path) -> None:
             conn.executemany("UPDATE plays SET listened=? WHERE rowid=?", conn.execute(
                 "SELECT MIN(COALESCE(t.duration, 0), COALESCE(LEAD(p.played_at) OVER (PARTITION BY p.user_id ORDER BY p.played_at, p.rowid)"
                 " - p.played_at, 1e9)), p.rowid FROM plays p JOIN tracks t ON t.id=p.track_id").fetchall())
+        conn.execute(ALL_PLAYS)
         classify(conn)  # données rangées par une version antérieure : mêmes règles que le scanner d'aujourd'hui
         conn.execute("INSERT OR IGNORE INTO scan_state(id) VALUES (1)")
         conn.execute(f"PRAGMA user_version = {VERSION}")
@@ -146,6 +179,12 @@ def init(data_dir: Path) -> None:
 def classify(conn) -> None:
     """Réapplique toutes les règles de classement aux releases en base : genres, groupes, année, artistes,
     catégories, puis corrections manuelles. Sans effet au second passage."""
+    # numéro de piste dans le champ artiste : artiste et titre repris du nom du fichier
+    for t in conn.execute("SELECT id, release_id, artist, title, relpath FROM tracks WHERE length(artist)<=3 AND artist NOT GLOB '*[^0-9]*'").fetchall():
+        new = shifted_tags(t["artist"], t["title"], t["relpath"].rsplit("/", 1)[-1])
+        if new != (t["artist"], t["title"]):
+            conn.execute("UPDATE tracks SET artist=?, title=? WHERE id=?", (*new, t["id"]))
+            conn.execute("UPDATE releases SET tag_artist=NULL WHERE id=? AND tag_artist=?", (t["release_id"], t["artist"]))
     # artistes lus dans les tags par une version antérieure : sans le symbole qui les encadre (« ✖ … ✖ »)
     for table, col in (("tracks", "artist"), ("releases", "tag_artist")):
         for (a,) in conn.execute(f"SELECT DISTINCT {col} FROM {table} WHERE {col} IS NOT NULL").fetchall():
@@ -712,5 +751,6 @@ def connect(data_dir: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout=5000")
     conn.create_function("remixed", 2, artists.remixed, deterministic=True)  # ligne « Remixes » de la page d'un artiste
     conn.create_function("group_key", 1, artists.group_key, deterministic=True)  # pistes d'un titre, groupées par artiste  # ligne « Remixes » de la page d'un artiste
+    conn.create_function("capitals", 1, capitals, deterministic=True)  # titres affichés
     conn.create_function("collab", 2, artists.collab, deterministic=True)  # filtre « Avec » de la page d'un artiste
     return conn

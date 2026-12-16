@@ -15,7 +15,7 @@ import mutagen
 from mutagen.easyid3 import EasyID3
 from mutagen.id3 import ID3
 
-from app import artists, backup, cue, db, genres, nfo, security
+from app import artists, backup, cue, db, genres, naming, nfo, security
 from app.naming import ORNAMENT, parse_release_name, unwrap
 
 # sous-dossier de disque : « CD1 », « Disc 2 », ou un simple numéro (« 1 », « 02 »)
@@ -461,7 +461,8 @@ def _read_tags(path):
     if m is None:
         return None, None, None, None, None, None, None, None, None, None
     info = getattr(m, "info", None)
-    return (_first(m.tags, "title"), unwrap(_first(m.tags, "artist")), genres.normalize(_first(m.tags, "genre")),
+    artist, title = naming.shifted_tags(unwrap(_first(m.tags, "artist")), _first(m.tags, "title"), os.path.basename(path))
+    return (title, artist, genres.normalize(_first(m.tags, "genre")),
             getattr(info, "length", None), getattr(info, "bitrate", None), _bpm(_first(m.tags, "bpm")),
             _first(m.tags, "initialkey"), _year(_first(m.tags, "date") or _first(m.tags, "originaldate")),
             getattr(info, "sample_rate", None), getattr(info, "bits_per_sample", None))

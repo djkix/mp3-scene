@@ -212,6 +212,35 @@ def parse_release_name(name: str, legacy: bool = False) -> dict:
     return dict(artist=_clean(artist), title=_clean(title), source=source, year=year, grp=grp)
 
 
+def capitals(title: str | None) -> str | None:
+    """Majuscule au début de chaque mot d'un titre, pour l'affichage : « (it happens) sometimes (offaiah club mix) » ->
+    « (It Happens) Sometimes (Offaiah Club Mix) ». Le reste du mot est gardé (« OFFAIAH », « McCoy », « don't »)."""
+    return title and re.sub(r"(^|[\s(\[{/\"“«&+])([^\W\d_])", lambda m: m[1] + (m[2].upper() if len(m[2].upper()) == 1 else m[2]), title)
+
+
+_NUMBERED = re.compile(r"(\d{1,3})(?: ?- ?|\. ?)(?:(\(.+?\)|\[.+?\]|.+?) - )?(.+)\.\w+")
+_VARIOUS = re.compile(r"v\W?a\W?|various(?: artists?)?", re.I)
+
+
+def shifted_tags(artist: str | None, title: str | None, filename: str) -> tuple[str | None, str | None]:
+    """Tags décalés d'un champ : le numéro de la piste comme artiste, et l'artiste comme titre (« 02 », « [Simone] »).
+    Les vrais se lisent dans le nom du fichier, « 02 - [Simone] - My Family Depends on Me.mp3 ».
+
+    Un artiste dont le nom est un nombre (42, 69) est gardé : il faut que ce soit le numéro du fichier, ou que le titre y
+    soit l'artiste."""
+    if not re.fullmatch(r"\d{1,3}", artist or "") or not (m := _NUMBERED.fullmatch(filename)):
+        return artist, title
+    who, song = m[2], m[3].strip()
+    key = lambda s: "".join(c for c in (s or "").casefold() if c.isalnum())
+    same = int(m[1]) == int(artist) and not key(who or song).startswith(artist)
+    if not who:
+        return (None if same else artist), title
+    if not same and not (key(title) and (key(title) == key(who) or key(who + song).startswith(key(title)))):
+        return artist, title
+    who = re.sub(r"^[\[(](.*)[\])]$", r"\1", who.strip()).strip()
+    return (None if _VARIOUS.fullmatch(who) else who), song
+
+
 def complete_title(title: str | None, filename: str, artist: bool = False) -> str | None:
     """Titre coupé à 30 caractères par un tag ID3v1, complété par la suite lue dans le nom du fichier :
     « Everyday My Life (Cevi » + « 01-dajae-everyday_my_life_(cevin_fisher_mix).mp3 » -> « Everyday My Life (Cevin fisher mix) ».

@@ -1,9 +1,10 @@
 // Liste de pistes à défilement infini : pistes favorites, historique, résultats de recherche, contenu d'une playlist.
 import { api, fmtDate, fmtDuration } from '../api.js';
-import { el, relName, relHref, noCover } from '../dom.js';
+import { el, relName, relHref, noCover, NO_COVER } from '../dom.js';
 import { player, watchPlaying } from '../player.js';
 import { t as tr, locale } from '../i18n.js';
 import { addButton } from '../playlist-add.js';
+import { shareButton } from '../share-button.js';
 import { favButton } from './releases.js'; // import croisé : appelé au rendu seulement
 
 const PAGE = 50;
@@ -12,6 +13,9 @@ const PAGE = 50;
 const LINKS = new Set(['and', 'vs', 'versus', 'x', 'feat', 'ft', 'featuring', 'with', 'pres', 'presents', 'meets']);
 export const groupKey = (a) => (String(a ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])
   .filter((w) => !LINKS.has(w)).join('');
+
+// page de l'album d'une piste de Navidrome
+export const ndHref = (t) => (t.nd_album ? `#/navidrome/album/${encodeURIComponent(t.nd_album)}` : '#/navidrome');
 
 // path : route d'API renvoyant {items, has_more}. history : heure d'écoute à la place de la durée, bouton d'effacement.
 // remove : {url(piste), icon, label} — bouton qui retire la piste de la liste. onPage(page) : appelé à chaque page reçue.
@@ -93,7 +97,7 @@ export function trackList(container, { path, empty, history = false, remove = nu
     const li = el('li', { class: 'rel trk', tabIndex: 0, 'data-track': t.id,
       onclick: (e) => { if (!e.target.closest('button, a')) play(); },
       onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) play(); } },
-    el('img', { class: 'rel-thumb', src: `/api/releases/${t.release_id}/thumb`, alt: '', loading: 'lazy', width: 40, height: 40,
+    el('img', { class: 'rel-thumb', src: t.nd ? (t.cover ? `${t.cover}?size=80` : NO_COVER) : `/api/releases/${t.release_id}/thumb`, alt: '', loading: 'lazy', width: 40, height: 40,
       onerror: noCover }),
     el('span', { class: 'rel-name' }, t.title ? (t.artist ? `${t.artist} - ${t.title}` : t.title) : t.filename,
       t.chapter ? el('small', { class: 'trk-chapter' }, `↳ ${[t.chapter.artist, t.chapter.title].filter(Boolean).join(' - ')} · ${fmtDuration(t.chapter.start)}`) : null),
@@ -104,9 +108,14 @@ export function trackList(container, { path, empty, history = false, remove = nu
         : (t.duration == null ? '—' : fmtDuration(t.duration))),
       el('span', { class: 'mid rate', title: t.bpm ? [`${Math.round(t.bpm)} BPM`, t.key].filter(Boolean).join(' · ') : null },
         t.bitrate ? `${Math.round(t.bitrate / 1000)} kbit/s` : '', t.bpm ? el('small', { class: 'bpm' }, `${Math.round(t.bpm)} BPM`) : null),
-      el('a', { class: 'trk-rel', href: relHref(t.release_name, t.release_id) }, relName(t.release_name))),
+      t.nd ? el('a', { class: 'trk-rel', href: ndHref(t) }, `Navidrome · ${t.release_name || ''}`)
+        : el('a', { class: 'trk-rel', href: relHref(t.release_name, t.release_id) }, relName(t.release_name))),
     // le cœur des favoris, sauf dans une liste qui a déjà son bouton de retrait
-    el('span', { class: 'rel-actions' }, shift('up'), shift('down'), addButton({ track_ids: [t.id] }, null, [t]), del || favButton(t, 'track')));
+    // piste de Navidrome (historique) : ni playlist ni favori, mais la file et le partage
+    el('span', { class: 'rel-actions' }, ...(t.nd ? [
+      el('button', { type: 'button', class: 'icon', title: tr('Ajouter à la file'), 'aria-label': tr('Ajouter à la file'), onclick: () => player.enqueue([t]) }, '+'),
+      shareButton('navidrome', t.nd, [t.artist, t.title].filter(Boolean).join(' - '), true)]
+      : [shift('up'), shift('down'), addButton({ track_ids: [t.id] }, null, [t]), del || favButton(t, 'track')])));
     return li;
   }
 

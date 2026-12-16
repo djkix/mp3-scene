@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import io
 import math
@@ -12,7 +13,7 @@ import time
 import zipfile
 from array import array
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 import mutagen
@@ -144,10 +145,76 @@ def _track_file(request: Request, conn, track_id: int, download: bool = False, h
     return FileResponse(path, media_type="audio/mpeg", stat_result=st, headers=headers)
 
 
+def light(request: Request, duration: float, kbps: int, convert):
+    """Piste convertie au fil de l'eau en MP3 à débit constant (économie de données) : aucun fichier gardé, aucune attente,
+    même pour un mix de trois heures. À débit constant, un octet vaut un instant : une requête Range (déplacement) relance
+    la conversion à cet instant, et la taille annoncée se calcule d'avance (fin complétée de zéros ou coupée à cette taille). `convert(octet)` : morceaux du MP3 à partir de cet octet."""
+    # ponytail: la taille vient de la durée lue dans les tags ; une durée fausse couperait ou allongerait la fin
+    rate = kbps * 125  # octets par seconde
+    total, start, end, status = int(duration * rate), 0, None, 200
+    if m := re.fullmatch(r"bytes=(\d*)-(\d*)", request.headers.get("range", "")):
+        a, b = m.groups()
+        if a or b:
+            start = int(a) if a else max(0, total - int(b))
+            end, status = int(b) + 1 if a and b else None, 206
+    end = min(end or total, total)
+    if start >= end:
+        raise HTTPException(416, "Plage invalide.", headers={"Content-Range": f"bytes */{total}"})
+    source = convert(start)
+
+    def body():
+        left = end - start
+        with contextlib.closing(source):  # fin, déplacement ou page fermée : la conversion s'arrête
+            for chunk in source:
+                yield chunk[:left]
+                left -= min(left, len(chunk))
+                if not left:
+                    return
+            while left:
+                chunk = bytes(min(CHUNK, left))
+                left -= len(chunk)
+                yield chunk
+
+    headers = {"Accept-Ranges": "bytes", "Content-Length": str(end - start), "Cache-Control": "no-store"}
+    if status == 206:
+        headers["Content-Range"] = f"bytes {start}-{end - 1}/{total}"
+    return StreamingResponse(body(), status_code=status, media_type="audio/mpeg", headers=headers)
+
+
+def _convert(path, kbps: int):
+    exe = shutil.which("ffmpeg")
+    if exe is None:
+        raise HTTPException(503, "Conversion impossible : ffmpeg est absent ou le fichier est illisible.")
+
+    def run(start):
+        # ffmpeg attend que sa sortie soit lue : il ne va pas plus vite que le réseau du lecteur
+        p = subprocess.Popen([exe, "-v", "error", "-nostdin", "-protocol_whitelist", "file", "-ss", f"{start / (kbps * 125):.3f}", "-i", str(path),
+                              "-vn", "-map_metadata", "-1", "-ac", "2", "-ar", "44100", "-codec:a", "libmp3lame", "-b:a", f"{kbps}k",
+                              "-write_xing", "0", "-id3v2_version", "0", "-f", "mp3", "pipe:1"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=SAFE_ENV)
+        try:
+            while chunk := p.stdout.read(CHUNK // 4):
+                yield chunk
+        finally:
+            p.kill()
+            p.stdout.close()
+            p.wait()
+    return run
+
+
 @router.get("/api/tracks/{track_id}/stream")
-def stream(track_id: Id, request: Request, download: bool = False, original: bool = False, conn=Depends(get_conn)):
+def stream(track_id: Id, request: Request, download: bool = False, original: bool = False,
+           kbps: Literal["128", "192"] | None = None, conn=Depends(get_conn)):
     """`original` : le fichier tel quel pour un format que les navigateurs savent lire (FLAC, WAV, M4A, OGG, Opus),
-    au lieu de sa conversion en MP3 ; ignoré pour les autres formats."""
+    au lieu de sa conversion en MP3 ; ignoré pour les autres formats.
+    `kbps` : économie de données, la piste convertie à ce débit (telle quelle si sa durée est inconnue)."""
+    if kbps and not download:
+        r = conn.execute("SELECT r.path, t.relpath, t.duration FROM tracks t JOIN releases r ON r.id=t.release_id WHERE t.id=?", (track_id,)).fetchone()
+        if r and (r["duration"] or 0) >= 1:
+            path = request.app.state.settings.roots.safe(r["path"], r["relpath"])
+            if not os.path.isfile(path):
+                raise HTTPException(404, "Fichier introuvable.")
+            return light(request, r["duration"], int(kbps), _convert(path, int(kbps)))
     return _track_file(request, conn, track_id, download, original=original)
 
 
@@ -279,7 +346,7 @@ def _chapters(request: Request, conn, rid: int) -> dict[int, list[dict]]:
         raise HTTPException(404, "Release introuvable.")
     if row["cue_done"]:
         out = {}
-        for c in conn.execute("SELECT c.track_id, c.start, c.artist, c.title FROM chapters c JOIN tracks t ON t.id=c.track_id"
+        for c in conn.execute("SELECT c.track_id, c.start, c.artist, capitals(c.title) AS title FROM chapters c JOIN tracks t ON t.id=c.track_id"
                               " WHERE t.release_id=? ORDER BY c.track_id, c.pos", (rid,)):
             out.setdefault(c["track_id"], []).append({"title": c["title"], "artist": c["artist"], "start": c["start"]})
         return out

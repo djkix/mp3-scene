@@ -1072,7 +1072,6 @@ body.party-on #view { max-width: none; padding: 0; margin: 0; }
 .nd-head .detail-actions { justify-content: flex-start; }  /* aligné sur le titre et l'artiste */
 .nd-title { margin: 12px; }
 .nd-artists { margin: 12px; line-height: 2.2; }
-.nd-find input { flex: 1 1 320px; max-width: 520px; }
 .nd-h { margin: 16px 12px 6px; }
 .nd-few > li:nth-child(n+6) { display: none; } /* recherche générale : cinq pistes, le reste d'un clic */
 .nd-more-row { text-align: center; margin: 10px 0; }

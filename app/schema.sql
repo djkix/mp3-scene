@@ -66,6 +66,14 @@ CREATE TABLE IF NOT EXISTS plays(
   track_id INTEGER NOT NULL REFERENCES tracks ON DELETE CASCADE, played_at REAL NOT NULL,
   listened REAL NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_plays_user ON plays(user_id, played_at DESC);
+-- écoutes des morceaux de Navidrome : `song`, la piste du lecteur en JSON (titre, artiste, album…) ; scrobbled : écoute
+-- déjà comptée dans Navidrome. La vue all_plays (db.py) les réunit à celles de la bibliothèque
+CREATE TABLE IF NOT EXISTS nd_plays(
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, nd TEXT NOT NULL, song TEXT NOT NULL,
+  played_at REAL NOT NULL, listened REAL NOT NULL DEFAULT 0, scrobbled INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_nd_plays_user ON nd_plays(user_id, played_at DESC);
+-- artistes de Navidrome au nom proche qui ne sont pas des doublons (« A*M*E » et « Âme ») : retirés de la liste d'Admin
+CREATE TABLE IF NOT EXISTS nd_artist_ok(key TEXT PRIMARY KEY);
 -- playlists : une piste au plus une fois par playlist, dans l'ordre d'ajout
 CREATE TABLE IF NOT EXISTS playlists(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
@@ -113,13 +121,4 @@ CREATE TABLE IF NOT EXISTS series_rules(key TEXT PRIMARY KEY, name TEXT NOT NULL
 CREATE VIRTUAL TABLE IF NOT EXISTS nfo_fts USING fts5(text, content='', contentless_delete=1, tokenize='unicode61');
 CREATE VIRTUAL TABLE IF NOT EXISTS releases_fts USING fts5(
   name, content='releases', content_rowid='id', tokenize='unicode61');
-CREATE TRIGGER IF NOT EXISTS releases_ai AFTER INSERT ON releases BEGIN
-  INSERT INTO releases_fts(rowid, name) VALUES (new.id, new.name);
-END;
-CREATE TRIGGER IF NOT EXISTS releases_ad AFTER DELETE ON releases BEGIN
-  INSERT INTO releases_fts(releases_fts, rowid, name) VALUES ('delete', old.id, old.name);
-END;
-CREATE TRIGGER IF NOT EXISTS releases_au AFTER UPDATE OF name ON releases BEGIN
-  INSERT INTO releases_fts(releases_fts, rowid, name) VALUES ('delete', old.id, old.name);
-  INSERT INTO releases_fts(rowid, name) VALUES (new.id, new.name);
-END;
+-- ses déclencheurs sont créés par db.py (SEARCH_TRIGGERS) : le texte indexé accepte plusieurs écritures (letters.py)
