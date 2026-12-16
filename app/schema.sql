@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS chapters(
 -- pistes que le lecteur n'a pas pu lire (code de MediaError) : contrôle qualité, jusqu'à une écoute réussie ;
 -- un fichier remplacé est une nouvelle piste, la ligne part avec l'ancienne
 CREATE TABLE IF NOT EXISTS play_errors(
-  track_id INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE, code INTEGER NOT NULL, at REAL NOT NULL);
+  track_id INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE, code INTEGER NOT NULL, at REAL NOT NULL,
+  ignored INTEGER NOT NULL DEFAULT 0); -- 1 : retirée de la liste par un administrateur, jusqu'au prochain échec
 -- position d'écoute gardée dans une longue piste, par utilisateur : « reprendre à 43:12 »
 CREATE TABLE IF NOT EXISTS positions(
   user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, track_id INTEGER NOT NULL REFERENCES tracks ON DELETE CASCADE,

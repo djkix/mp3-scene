@@ -1945,3 +1945,36 @@ def test_play_error_listed_until_a_good_play(user_client, admin_client, library)
     assert user_client.post(f"/api/tracks/{tid}/error?code=42").status_code == 422
     user_client.post(f"/api/history/{tid}")  # lue jusqu'au bout : retirée
     assert admin_client.get("/api/admin/quality").json()["unreadable"] == before
+
+
+def test_unreadable_tracks_reason_and_dismiss(user_client, admin_client, library):
+    ids = [t["id"] for t in user_client.get("/api/tracks", params={"q": "ibanez"}).json()["items"]][:2]
+    admin_client.delete("/api/admin/unreadable")  # table rase
+    listed = lambda: admin_client.get("/api/admin/unreadable").json()
+    assert listed() == {"items": [], "total": 0, "has_more": False}
+    for tid, code in zip(ids, (3, 4)):
+        user_client.post(f"/api/tracks/{tid}/error?code={code}")
+    page = listed()
+    assert [x["id"] for x in page["items"]] == ids[::-1] and page["total"] == 2
+    assert all(x["reason"] in ("missing", "damaged", "refused") and x["release_name"] == A for x in page["items"])
+    assert admin_client.get("/api/admin/unreadable?limit=1").json()["has_more"] is True
+    assert admin_client.delete(f"/api/admin/unreadable?track_id={ids[0]}").status_code == 204
+    assert [x["id"] for x in listed()["items"]] == [ids[1]]
+    user_client.post(f"/api/history/{ids[0]}")  # retirée : une écoute ne change rien
+    assert listed()["total"] == 1
+    user_client.post(f"/api/tracks/{ids[0]}/error?code=3")  # nouvel échec : de retour
+    assert listed()["total"] == 2
+    admin_client.delete("/api/admin/unreadable")
+    assert listed()["total"] == 0 and admin_client.get("/api/admin/quality").json()["unreadable"] == 0
+    assert user_client.get("/api/admin/unreadable").status_code == 403
+    assert user_client.delete("/api/admin/unreadable").status_code == 403
+
+
+def test_lossless_filter_in_lists_and_smart_playlists(user_client, library, conn):
+    conn.execute("UPDATE releases SET lossless=1 WHERE name=?", (A,))
+    conn.commit()
+    assert [r["name"] for r in user_client.get("/api/releases?lossless=1").json()["items"]] == [A]
+    assert sum(c["releases"] for c in user_client.get("/api/release-summary?lossless=1").json()) == 1
+    pid = user_client.post("/api/playlists", json={"name": "Sans perte", "rules": {"lossless": True}}).json()["id"]
+    tracks = user_client.get(f"/api/playlists/{pid}").json()["items"]
+    assert tracks and {t["release_name"] for t in tracks} == {A}

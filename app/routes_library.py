@@ -104,7 +104,7 @@ Years = Annotated[list[Annotated[int, Field(ge=0, le=MAX_INT)]] | None, Query(ma
 
 
 def _release_conds(category=None, genre=None, year=None, grp=None, artist=None, source=None, decade=None, appears=None,
-                   collab=None, label=None):
+                   collab=None, label=None, lossless=False):
     """Conditions SQL (et leurs paramètres) des filtres de release communs aux listes, au mix et aux playlists
     intelligentes. Les doublons masqués par un administrateur n'en font jamais partie."""
     conds, params = ["r.hidden=0"], []
@@ -132,6 +132,8 @@ def _release_conds(category=None, genre=None, year=None, grp=None, artist=None, 
         # ponytail: fonction Python appelée pour chaque release (~0,1 s pour 45 000)
         conds.append("collab(r.name, ?)")
         params.append(collab)
+    if lossless:
+        conds.append("r.lossless=1")
     if artist is not None:
         conds.append("COALESCE(r.tag_artist, r.artist)=? COLLATE NOCASE")  # « BOB SINCLAR » ouvre Bob Sinclar
         params.append(artist)
@@ -183,10 +185,10 @@ def list_releases(q: str = "", category: Many = None, genre: Many = None, grp: s
                   year: Years = None, favorites: int = Query(0, ge=0, le=1),
                   label: Many = None, sort: Sort | None = None, dir: Dir = "asc",
                   letter: str | None = Query(None, pattern="^([A-Z]|#)$"), nfo: bool = False,
-                  hires: int = Query(0, ge=0, le=1),
+                  hires: int = Query(0, ge=0, le=1), lossless: bool = False,
                   offset: int = Query(0, ge=0, le=MAX_INT), limit: int = Query(50, ge=1, le=MAX_INT),
                   user=Depends(current_user), conn=Depends(get_conn)):
-    conds, params = _release_conds(category, genre, year, grp, artist, source, decade, appears, collab, label)
+    conds, params = _release_conds(category, genre, year, grp, artist, source, decade, appears, collab, label, lossless)
     if letter == "#":  # tout ce qui ne commence pas par une lettre
         conds.append(f"{_INITIAL} NOT BETWEEN 'A' AND 'Z'")
     elif letter:
@@ -220,10 +222,10 @@ _FTS = {False: "r.id IN (SELECT rowid FROM releases_fts WHERE releases_fts MATCH
 
 @router.get("/api/release-summary")
 def release_summary(q: str = "", category: Many = None, genre: Many = None, source: Many = None, decade: Years = None,
-                    year: Years = None, nfo: bool = False, conn=Depends(get_conn)):
+                    year: Years = None, nfo: bool = False, lossless: bool = False, conn=Depends(get_conn)):
     """Releases d'une recherche comptées par catégorie, avec leur poids : la ligne de synthèse au-dessus des résultats.
     Mêmes filtres que la liste."""
-    conds, params = _release_conds(category, genre, year, None, None, source, decade)
+    conds, params = _release_conds(category, genre, year, None, None, source, decade, lossless=lossless)
     if match := _fts_query(q):
         conds.append(_FTS[nfo])
         params.append(match)
@@ -1332,7 +1334,7 @@ def stats(days: int = Query(0, ge=0, le=36500), user=Depends(current_user), conn
 def add_play(track_id: Id, user=Depends(current_user), conn=Depends(get_conn)):
     _check_item(conn, "track", track_id)
     conn.execute("INSERT INTO plays(user_id, track_id, played_at) VALUES (?,?,?)", (user["id"], track_id, time.time()))
-    conn.execute("DELETE FROM play_errors WHERE track_id=?", (track_id,))  # lue jusqu'au bout : plus illisible
+    conn.execute("DELETE FROM play_errors WHERE track_id=? AND ignored=0", (track_id,))  # écoutée : plus illisible
     conn.commit()
 
 
@@ -1342,7 +1344,7 @@ def play_error(track_id: Id, code: int = Query(0, ge=0, le=9), user=Depends(curr
     apparaît dans « Pistes illisibles » du contrôle qualité jusqu'à une écoute réussie ou au remplacement du fichier."""
     _check_item(conn, "track", track_id)
     conn.execute("INSERT INTO play_errors(track_id, code, at) VALUES (?,?,?)"
-                 " ON CONFLICT(track_id) DO UPDATE SET code=excluded.code, at=excluded.at", (track_id, code, time.time()))
+                 " ON CONFLICT(track_id) DO UPDATE SET code=excluded.code, at=excluded.at, ignored=0", (track_id, code, time.time()))
     conn.commit()
 
 

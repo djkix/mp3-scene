@@ -4,6 +4,19 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.31](https://github.com/djkix/mp3-scene/compare/v1.85.30...v1.85.31) (2026-12-16)
+
+### Résumé
+
+**Filtre Lossless, pistes illisibles une par une, pochette en plein écran.**
+
+- Filtre « Lossless » à côté de « Hi-Res » sur les listes de releases, retenu par les playlists intelligentes.
+- Contrôle qualité › Pistes illisibles : la piste exacte, la raison (fichier absent ou abîmé, format refusé, tags
+  illisibles) et la date ; une piste ou toute la liste peut être retirée, sans toucher aux fichiers. Une piste retirée
+  revient si sa lecture échoue à nouveau.
+- Fiche d'une release : la pochette s'ouvre en plein écran dans l'application, avec zoom.
+- Pastille Lossless de la même couleur que Hi-Res.
+
 ## [1.85.30](https://github.com/djkix/mp3-scene/compare/v1.85.29...v1.85.30) (2026-12-14)
 
 ### Résumé

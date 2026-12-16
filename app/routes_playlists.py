@@ -33,6 +33,7 @@ class Rules(BaseModel):
     grp: str | None = Field(default=None, max_length=200)
     artist: str | None = Field(default=None, max_length=200)
     label: str | None = Field(default=None, max_length=200)
+    lossless: Literal[True] | None = None
 
 
 class NewPlaylist(Name):

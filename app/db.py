@@ -118,7 +118,8 @@ def init(data_dir: Path) -> None:
                                  ("tracks", "year", "INTEGER"),  # année des tags, 1.83.0
                                  ("tracks", "sample_rate", "INTEGER"), ("tracks", "bits", "INTEGER"),  # 1.85.24
                                  ("releases", "hires", "INTEGER NOT NULL DEFAULT 0"),
-                                 ("releases", "lossless", "INTEGER NOT NULL DEFAULT 0")):  # 1.85.30
+                                 ("releases", "lossless", "INTEGER NOT NULL DEFAULT 0"),  # 1.85.30
+                                 ("play_errors", "ignored", "INTEGER NOT NULL DEFAULT 0")):  # 1.85.31
             if col not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
         # 1.85.30 : Hi-Res selon la résolution seule, le FLAC et le WAV marqués Lossless (calculés une fois ici,

@@ -32,7 +32,7 @@ _ACTIONS = {
     ("POST", "/scan/retag"): "Relecture des tags", ("DELETE", "/transcode"): "Cache de conversion vidé",
     ("POST", "/photo"): "Photo choisie", ("POST", "/photo/url"): "Photo choisie", ("PUT", "/photo"): "Photo déposée", ("DELETE", "/photo"): "Photo retirée",
     ("PUT", "/series/rules"): "Règle de série", ("DELETE", "/series/rules"): "Règle de série retirée",
-    ("POST", "/genres/guess"): "Genres proposés appliqués", ("POST", "/sessions/revoke"): "Toutes les sessions fermées",
+    ("POST", "/genres/guess"): "Genres proposés appliqués", ("DELETE", "/unreadable"): "Pistes illisibles retirées de la liste", ("POST", "/sessions/revoke"): "Toutes les sessions fermées",
 }
 
 
@@ -833,6 +833,10 @@ def merge_artist(name: str = Query(max_length=200), conn=Depends(get_conn)):
     _regroup(conn, name)
 
 
+# piste t illisible : tags illisibles au scan, ou échec à la lecture ; sauf celles retirées de la liste
+UNREADABLE = ("((t.tags_read=1 AND t.duration IS NULL) OR t.id IN (SELECT track_id FROM play_errors))"
+              " AND t.id NOT IN (SELECT track_id FROM play_errors WHERE ignored=1)")
+
 # contrôles qualité : condition SQL sur la release r (jamais de texte du client dans le SQL)
 QUALITY = {
     "no_nfo": "r.has_nfo=0",
@@ -840,8 +844,7 @@ QUALITY = {
     "no_tags": "r.tags_done=1 AND r.track_count>0 AND NOT EXISTS (SELECT 1 FROM tracks WHERE release_id=r.id AND title IS NOT NULL)",
     # sous-requête non corrélée : une seule passe sur les pistes. En EXISTS corrélé, SQLite prenait l'index de
     # tags_read (toutes les pistes) pour chaque release, soit plusieurs minutes sur 340 000 pistes
-    "unreadable": "r.id IN (SELECT release_id FROM tracks WHERE (tags_read=1 AND duration IS NULL)"
-                  " OR id IN (SELECT track_id FROM play_errors))",  # tags illisibles, ou échec à la lecture
+    "unreadable": f"r.id IN (SELECT t.release_id FROM tracks t WHERE {UNREADABLE})",
     "low_bitrate": "(SELECT AVG(bitrate) FROM tracks WHERE release_id=r.id)<192000",
     "no_year": "r.year IS NULL",
     "no_genre": "r.genre IS NULL AND r.track_count>0",
@@ -895,6 +898,38 @@ def apply_genres(conn=Depends(get_conn)):
         _correct(conn, rids, {"genre": g})
 
 
+@router.get("/unreadable")
+def unreadable_tracks(request: Request, offset: int = Query(0, ge=0, le=MAX_INT), limit: int = Query(100, ge=1, le=200),
+                      conn=Depends(get_conn)):
+    """Pistes illisibles, une par une, avec la raison ; les échecs à la lecture d'abord, du plus récent au plus ancien."""
+    rows = conn.execute(
+        "SELECT t.id, t.release_id, r.name AS release_name, r.path, t.relpath, e.code, e.at FROM tracks t"
+        " JOIN releases r ON r.id=t.release_id LEFT JOIN play_errors e ON e.track_id=t.id"
+        f" WHERE {UNREADABLE} ORDER BY e.at IS NULL, e.at DESC, r.name COLLATE NOCASE, t.disc, t.relpath LIMIT ? OFFSET ?",
+        (limit + 1, offset)).fetchall()
+
+    def reason(r):
+        try:
+            request.app.state.settings.roots.safe(r["path"], r["relpath"])
+        except HTTPException:
+            return "missing"
+        return {None: "tags", 3: "damaged"}.get(r["code"], "refused")
+
+    return {"items": [{**{k: r[k] for k in ("id", "release_id", "release_name", "path", "relpath", "at")}, "reason": reason(r)}
+                      for r in rows[:limit]],
+            "total": conn.execute(f"SELECT COUNT(*) FROM tracks t WHERE {UNREADABLE}").fetchone()[0],
+            "has_more": len(rows) > limit}
+
+
+@router.delete("/unreadable", status_code=204)
+def dismiss_unreadable(track_id: Id | None = None, conn=Depends(get_conn)):
+    """Retire une piste de la liste, ou toutes ; le fichier n'est pas touché. Un nouvel échec à la lecture l'y remet."""
+    conn.execute("INSERT INTO play_errors(track_id, code, at, ignored)"
+                 f" SELECT t.id, 0, ?, 1 FROM tracks t WHERE {UNREADABLE} AND (? IS NULL OR t.id=?)"
+                 " ON CONFLICT(track_id) DO UPDATE SET ignored=1", (time.time(), track_id, track_id))
+    conn.commit()
+
+
 @router.get("/quality")
 def quality(kind: Literal["no_nfo", "no_tracks", "no_tags", "unreadable", "low_bitrate", "no_year", "no_genre", "no_cover", "no_artist", "live_in_singles", "dupes"] | None = None,
             sort: Sort | None = None, dir: Dir = "asc", offset: int = Query(0, ge=0, le=MAX_INT),
@@ -902,8 +937,9 @@ def quality(kind: Literal["no_nfo", "no_tracks", "no_tags", "unreadable", "low_b
             user=Depends(require_admin), conn=Depends(get_conn)):
     """Sans `kind` : nombre de releases par contrôle. Avec : la page de releases concernées, ou tous leurs
     identifiants (`ids=1`, pour « Tout cocher »)."""
-    if kind is None:
-        return {k: conn.execute(f"SELECT COUNT(*) FROM releases r WHERE {cond}").fetchone()[0] for k, cond in QUALITY.items()}
+    if kind is None:  # pistes illisibles : comptées et listées par piste (/unreadable)
+        return {**{k: conn.execute(f"SELECT COUNT(*) FROM releases r WHERE {cond}").fetchone()[0] for k, cond in QUALITY.items() if k != "unreadable"},
+                "unreadable": conn.execute(f"SELECT COUNT(*) FROM tracks t WHERE {UNREADABLE}").fetchone()[0]}
     if ids:
         return {"ids": [r[0] for r in conn.execute(f"SELECT r.id FROM releases r WHERE {QUALITY[kind]}")]}
     return _page(conn, RELEASE_COLS, RELEASE_FROM, "WHERE " + QUALITY[kind], [],

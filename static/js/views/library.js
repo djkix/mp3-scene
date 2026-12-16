@@ -1,6 +1,6 @@
 // Administration de la bibliothèque (#/library) : tableau de bord et contrôle qualité (#/library?tab=quality&kind=…).
-import { api, fmtSize } from '../api.js';
-import { el, relName } from '../dom.js';
+import { api, fmtDate, fmtSize } from '../api.js';
+import { el, relHref, relName } from '../dom.js';
 import { t as tr, catLabel } from '../i18n.js';
 import { releaseList } from './releases.js';
 import { navBar } from './admin.js';
@@ -106,6 +106,48 @@ function stats(box, isDead) {
   loadUsage();
 }
 
+// Pistes illisibles : la piste exacte, la raison, et de quoi la retirer de la liste (le fichier n'est jamais touché).
+const REASONS = { missing: 'Fichier absent', damaged: 'Fichier abîmé', refused: 'Format refusé par le navigateur', tags: 'Durée et tags illisibles' };
+function unreadable(body, isDead, recount) {
+  const rows = el('tbody');
+  const msg = el('p', { class: 'status', role: 'status' }, tr('Chargement…'));
+  const th = (text) => el('th', { scope: 'col' }, text);
+  const table = el('div', { class: 'table-wrap' }, el('table', { class: 'groups' },
+    el('thead', {}, el('tr', {}, th(tr('Piste')), th(tr('Raison')), th(tr('Signalée le')), th(''))), rows));
+  const more = el('button', { type: 'button', hidden: true, onclick: () => load() }, tr('Afficher la suite'));
+  const drop = async (path) => {
+    try { await api(`/admin/unreadable${path}`, { method: 'DELETE' }); recount(); return true; } catch (err) { player.flash(err.message); return false; }
+  };
+  const all = el('button', { type: 'button', hidden: true, onclick: async () => {
+    if (confirm(tr('Retirer toutes les pistes de cette liste ? Les fichiers ne sont pas supprimés.')) && await drop('')) { rows.replaceChildren(); load(); }
+  } }, tr('Vider la liste'));
+  body.replaceChildren(el('p', { class: 'hint' }, tr('Retirer une piste de la liste ne supprime pas son fichier. Elle y revient si sa lecture échoue à nouveau.')),
+    el('p', { class: 'filters' }, all), table, msg, more);
+  async function load() {
+    more.disabled = true;
+    try {
+      const page = await api(`/admin/unreadable?offset=${rows.children.length}`);
+      if (isDead()) return;
+      rows.append(...page.items.map((x) => {
+        const line = el('tr', {},
+          el('td', {}, el('span', { class: 'path-text', title: `${x.path}/${x.relpath}` }, x.relpath), el('br'), el('a', { href: relHref(x.release_name, x.release_id) }, relName(x.release_name))),
+          el('td', {}, tr(REASONS[x.reason])), el('td', {}, x.at ? fmtDate(x.at) : '—'),
+          el('td', {}, el('button', { type: 'button', class: 'icon', title: tr('Retirer de la liste'), 'aria-label': tr('Retirer de la liste'), onclick: async (e) => {
+            e.currentTarget.disabled = true;
+            if (await drop(`?track_id=${x.id}`)) { line.remove(); if (!rows.children.length) load(); } else line.querySelector('button').disabled = false;
+          } }, '✕')));
+        return line;
+      }));
+      more.hidden = !page.has_more;
+      all.hidden = !rows.children.length;
+      table.hidden = !rows.children.length;
+      msg.textContent = rows.children.length ? '' : tr('Aucune piste illisible.');
+    } catch (err) { if (!isDead()) msg.textContent = err.message; }
+    more.disabled = false;
+  }
+  load();
+}
+
 export function render(container, params) {
   let dead = false, dispose = null;
   const quality = params.tab === 'quality';
@@ -125,7 +167,9 @@ export function render(container, params) {
         KINDS.map(([k, label]) => el('option', { value: k, selected: k === kind }, text(counts, k, label)))),
       ...KINDS.map(([k, label]) => tabBtn(text(counts, k, label), k === kind, `#/library?tab=quality&kind=${k}`)));
     paint(null);
-    api('/admin/quality').then((c) => { if (!dead) paint(c); }).catch(() => {});
+    const recount = () => api('/admin/quality').then((c) => { if (!dead) paint(c); }).catch(() => {});
+    recount();
+    if (kind === 'unreadable') { unreadable(body, () => dead, recount); return () => { dead = true; }; }
     // correction en lot : cocher des releases, puis leur donner le même artiste, la même catégorie ou le même genre
     const list = el('div');
     // tout cocher : toutes les releases de l'onglet, même celles que le défilement n'a pas encore chargées

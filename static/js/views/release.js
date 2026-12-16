@@ -102,7 +102,8 @@ function header(rel) {
     rel.set_name ? el('p', { class: 'detail-set muted' }, t('Set du dossier'), ' ', el('a', { href: relHref(rel.name, rel.id) }, relName(rel.name))) : null,
     el('div', { class: 'detail-top' },
       // pochette facultative : sans image (404), le lien disparaît
-      el('a', { class: 'cover', href: `/api/releases/${rel.id}/cover`, target: '_blank', rel: 'noopener' },
+      el('a', { class: 'cover', href: `/api/releases/${rel.id}/cover`, target: '_blank', rel: 'noopener', title: t('Agrandir la pochette'),
+        onclick: (e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); zoomCover(e.currentTarget.href); } } },
         el('img', { src: `/api/releases/${rel.id}/cover`, alt: t('Pochette'), onerror: (e) => e.target.parentNode.remove() })),
       info),
     // une ligne, deux groupes de pictos ronds de même taille : écouter et garder, puis autour de la release (recherches
@@ -146,6 +147,26 @@ function mixQuery(rel) {
   what = tidy(what.replace(/\b(?:live|set|dj set|at|au|from)\b/gi, ' ').replace(/[-–@]+/g, ' '));
   return tidy([artist, what, rel.year && !what.includes(String(rel.year)) ? rel.year : ''].filter(Boolean).join(' '));
 }
+
+// Pochette en plein écran : un clic zoome à l'endroit touché (on fait défiler pour la parcourir), un autre revient à
+// l'image entière ; Échap, ✕ ou un clic à côté ferme.
+let coverDlg;
+function zoomCover(src) {
+  coverDlg ??= document.body.appendChild(el('dialog', { class: 'cover-full', 'aria-label': t('Pochette'),
+    onclick: (e) => { if (e.target === coverDlg) coverDlg.close(); } }));
+  const img = el('img', { src, alt: t('Pochette') });
+  const toggle = el('button', { type: 'button', class: 'cover-zoom', 'aria-label': t('Zoomer'), 'aria-pressed': 'false', onclick: (e) => {
+    const r = img.getBoundingClientRect(), key = !e.detail; // au clavier : le centre
+    const x = key ? 0.5 : (e.clientX - r.left) / r.width, y = key ? 0.5 : (e.clientY - r.top) / r.height;
+    const on = coverDlg.classList.toggle('zoomed');
+    toggle.setAttribute('aria-pressed', String(on));
+    if (on) coverDlg.scrollTo(x * img.offsetWidth - coverDlg.clientWidth / 2, y * img.offsetHeight - coverDlg.clientHeight / 2);
+  } }, img);
+  coverDlg.classList.remove('zoomed');
+  coverDlg.replaceChildren(toggle, el('button', { type: 'button', class: 'icon cover-close', title: t('Fermer'), 'aria-label': t('Fermer'), onclick: () => coverDlg.close() }, '✕'));
+  coverDlg.showModal();
+}
+addEventListener('hashchange', () => coverDlg?.close()); // bouton retour du téléphone
 
 // Fenêtre de l'emplacement du dossier : le chemin entier et un bouton pour le copier
 function showPath(path) {
