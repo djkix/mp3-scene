@@ -220,13 +220,22 @@ def test_stats(user_client, admin_client, library):
     for tid in (ids[0], ids[0], ids[1]):
         assert user_client.post(f"/api/history/{tid}").status_code == 204
     s = user_client.get("/api/stats?days=7").json()
-    assert s["plays"] == 3 and s["duration"] > 0 and [(t["id"], t["plays"]) for t in s["tracks"]] == [(ids[0], 2), (ids[1], 1)]
+    assert s["plays"] == 3 and s["duration"] == 0 and [(t["id"], t["plays"]) for t in s["tracks"]] == [(ids[0], 2), (ids[1], 1)]
     assert s["artists"] == [{"name": "A-Trak", "plays": 3}] and s["genres"] == [{"name": "House", "plays": 3}]
     assert s["groups"] == [{"name": "WUS", "plays": 3}]
     now = time.localtime()  # heures d'écoute : jour (0 : lundi) × heure locale
     assert s["hours"] == [{"d": now.tm_wday, "h": now.tm_hour, "n": 3}] or now.tm_min == 59
     assert [(m["name"], m["n"]) for m in s["months"]] == [(time.strftime("%Y-%m"), 3)]
     assert admin_client.get("/api/stats").json()["plays"] == 0
+    # temps réellement écouté, pas la durée des pistes : 2 s restent 2 s
+    put = lambda tid, sec: user_client.put(f"/api/history/{tid}", json={"seconds": sec}).status_code
+    assert [put(ids[0], 2), put(ids[0], 1), put(ids[1], 5)] == [204] * 3  # un total ne baisse pas
+    s = user_client.get("/api/stats?days=7").json()
+    assert (s["duration"], s["days"][0]["duration"], s["months"][0]["duration"]) == (7, 7, 7)
+    assert admin_client.get("/api/admin/usage?days=7").json()["duration"] == 7
+    put(ids[1], 99999)  # au plus le temps passé depuis le lancement
+    assert user_client.get("/api/stats").json()["duration"] < 60
+    assert put(ids[1], -1) == 422
 
 
 def test_search_words_and_prefix(user_client, library):
@@ -741,9 +750,10 @@ def test_admin_usage_counts_all_accounts(admin_client, user_client, library):
     for c, name in ((user_client, A), (user_client, A), (admin_client, "Bicep-Glue-(NT123)-WEB-2017-PWT")):
         assert c.post(f"/api/history/{tid(c, name)}").status_code == 204
     u = admin_client.get("/api/admin/usage?days=7").json()
-    assert (u["plays"], u["distinct_tracks"], u["active"]) == (3, 2, 2) and u["duration"] > 0 and len(u["days"]) == 1 and u["days"][0]["n"] == 3
+    assert (u["plays"], u["distinct_tracks"], u["active"]) == (3, 2, 2) and u["duration"] == 0 and len(u["days"]) == 1 and u["days"][0]["n"] == 3
     assert [(x["name"], x["n"]) for x in u["users"]] == [("user", 2), ("admin", 1)] and len(u["tracks"]) == 2
-    assert [(x["name"], x["n"]) for x in u["artists"]] == [("A-Trak", 2), ("Bicep", 1)] and u["releases"][0] == {"name": A, "n": 2, "duration": u["releases"][0]["duration"]}
+    assert [(x["name"], x["n"]) for x in u["artists"]] == [("A-Trak", 2), ("Bicep", 1)] and u["releases"][0] == {"name": A, "n": 2, "duration": 0, "id": user_client.get("/api/release-by-name", params={"name": A}).json()["id"]}
+    assert {x["id"] for x in u["tracks"]} == {tid(user_client, A), tid(admin_client, "Bicep-Glue-(NT123)-WEB-2017-PWT")} and all(x["release_id"] for x in u["tracks"])
     assert [x["name"] for x in u["genres"]] == ["House", "Techno"]
 
 

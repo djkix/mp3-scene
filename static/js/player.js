@@ -8,6 +8,7 @@ import { el, relName, relHref } from './dom.js';
 import { gaps } from './silence.js';
 import { Queue } from './queue.js';
 import { offline } from './offline.js';
+import { Meter } from './listened.js';
 
 const KEY = 'mp3scene.player';
 const els = [new Audio(), new Audio()];
@@ -1050,7 +1051,25 @@ function offerResume(t) {
   }).catch(() => {});
 }
 
+// Temps réellement écouté de la piste lancée : relevé à chaque avancée de la lecture, envoyé au serveur toutes les 30 s,
+// à la pause, au changement de piste et quand la page se ferme.
+let heard = null; // { id, meter, sent, ready : l'écoute est bien inscrite }
+function listen() {
+  if (!heard || player.queue.current()?.id !== heard.id) return;
+  heard.meter.sample(Date.now(), position(), playing(), (!backend && audio.playbackRate) || 1);
+  if (heard.meter.seconds - heard.sent >= 30) sendHeard();
+}
+function sendHeard() {
+  const h = heard, seconds = Math.round(h?.meter.seconds || 0);
+  if (!h || seconds <= h.sent) return;
+  const before = h.sent;
+  h.sent = seconds;
+  h.ready.then((ok) => ok && api(`/history/${h.id}`, { method: 'PUT', body: { seconds }, keepalive: true }))
+    .catch(() => { h.sent = before; }); // réseau coupé : le total repart au prochain envoi
+}
+
 function tick() {
+  listen();
   if (!ui) return;
   paintChapter();
   paintStage();
@@ -1115,9 +1134,12 @@ function update() {
   loadChapters(t);
   if (t && on && t.id !== logged) { // une fois par piste lancée, en local comme en cast ; un échec est sans conséquence
     logged = t.id;
-    if (local(t)) api(`/history/${t.id}`, { method: 'POST' }).catch(() => {});
+    sendHeard(); // la piste précédente
+    heard = local(t) ? { id: t.id, meter: new Meter(), sent: 0, ready: api(`/history/${t.id}`, { method: 'POST' }).then(() => true, () => false) } : null;
   }
-  if (!t) logged = null;
+  listen();
+  if (!on) sendHeard();
+  if (!t) logged = heard = null;
   if (ms) ms.playbackState = t ? (on ? 'playing' : 'paused') : 'none';
   positionState();
   if (ui) {
@@ -1406,8 +1428,8 @@ export function initPlayer(footer) {
 
   // Sauvegarde : toutes les 5 s en lecture, et quand la page passe en arrière-plan ou se ferme.
   setInterval(() => { if (playing()) { save(); refill(); } }, 5000);
-  addEventListener('pagehide', save);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else if (synced) pull(); });
+  addEventListener('pagehide', () => { save(); listen(); sendHeard(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); listen(); sendHeard(); } else if (synced) pull(); });
 
   // Hauteur réelle du lecteur -> marge basse de la vue (état réduit, agrandi, encoche).
   new ResizeObserver(() => {

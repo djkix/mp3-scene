@@ -63,3 +63,21 @@ def test_config_rejects_short_secret_key(monkeypatch):
     assert "SECRET_KEY" in str(e.value) and "32" in str(e.value) and "k" * 31 not in str(e.value)
     monkeypatch.setenv("SECRET_KEY", "k" * 32)
     assert config.load().secret_key == "k" * 32
+
+
+def test_old_plays_get_an_estimated_listening_time(conn, settings):
+    from app import db
+    conn.executescript("""
+        INSERT INTO users(id, username, password_hash, role) VALUES (1, 'a', 'x', 'user'), (2, 'b', 'x', 'user');
+        INSERT INTO releases(id, path, name, parent, category, mtime, added_at, size, track_count, has_nfo) VALUES (1, 'A', 'A', '', 'Albums', 0, 0, 0, 1, 0);
+        INSERT INTO tracks(id, release_id, relpath, size, duration) VALUES (1, 1, 'a.mp3', 1, 300);
+        ALTER TABLE plays DROP COLUMN listened;
+        INSERT INTO plays(user_id, track_id, played_at) VALUES (1, 1, 1000), (2, 1, 1001), (1, 1, 1002), (1, 1, 5000);
+    """)
+    db.init(settings.data_dir)
+    # passée au bout de 2 s ; seule écoute de l'autre compte ; la suivante bien plus tard ; la dernière
+    assert [r[0] for r in conn.execute("SELECT listened FROM plays ORDER BY played_at")] == [2, 300, 300, 300]
+    conn.execute("UPDATE plays SET listened=7")
+    conn.commit()
+    db.init(settings.data_dir)  # une seule fois
+    assert conn.execute("SELECT SUM(listened) FROM plays").fetchone()[0] == 28

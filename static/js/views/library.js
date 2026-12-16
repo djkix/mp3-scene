@@ -17,9 +17,11 @@ const tabBtn = (label, on, hash) => el('button', { type: 'button', role: 'tab', 
 // Tableau à barres : nom, nombre (barre proportionnelle au plus grand), poids.
 // `last` : dernière colonne (poids par défaut ; durée d'écoute pour l'usage). `bar` : faux pour les classements aux
 // noms longs (releases, pistes), où la barre ne laisserait qu'une colonne étroite au nom.
-function block(title, rows, name = (r) => String(r.name), last = (r) => fmtSize(r.size), bar = true) {
+// `play` : lance la ligne (bouton de lecture devant le nom).
+function block(title, rows, name = (r) => String(r.name), last = (r) => fmtSize(r.size), bar = true, play = null) {
   const max = Math.max(1, ...rows.map((r) => r.n));
   return el('section', {}, el('h2', {}, title), rows.length ? el('table', { class: 'groups bars' }, el('tbody', {}, rows.map((r) => el('tr', {},
+    play && el('td', { class: 'go' }, el('button', { type: 'button', class: 'icon', 'data-ico': 'play', title: tr('Lire'), 'aria-label': tr('Lire {0}', r.name), onclick: () => play(r) })),
     el('td', {}, name(r)), bar && el('td', { class: 'bar' }, el('span', { style: `width:${Math.round(100 * r.n / max)}%` })),
     el('td', { class: 'num' }, String(r.n)), el('td', { class: 'num' }, last(r)))))) : el('p', { class: 'status' }, tr('Aucune écoute')));
 }
@@ -27,7 +29,15 @@ function block(title, rows, name = (r) => String(r.name), last = (r) => fmtSize(
 // Tableau de bord : chiffres clés, courbe des écoutes, anneaux des répartitions, colonnes dans le temps, classements.
 // La période ne concerne que l'usage (écoutes) ; la bibliothèque est toujours montrée en entier.
 const PERIODS = [[7, '7 jours'], [30, '30 jours'], [365, '12 mois'], [0, 'Depuis le début']];
-const hours = (s) => (s >= 3600 ? `${Math.round(s / 360) / 10} h` : `${Math.round(s / 60)} min`);
+const hours = (s) => (s >= 3600 ? `${Math.round(s / 360) / 10} h` : s >= 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`);
+const link = (href, text) => el('a', { href }, text);
+// une piste du classement : lue seule, retrouvée dans sa release
+async function playTrack(r) {
+  try {
+    const track = (await api(`/releases/${r.release_id}`)).tracks.find((x) => x.id === r.id);
+    if (track) player.playTracks([track], 0);
+  } catch (err) { player.flash(err.message); }
+}
 const tile = (label, value) => el('div', { class: 'ad-metric' }, el('span', {}, label), el('b', {}, value));
 const panel = (title, ...content) => el('section', { class: 'ad-card' }, el('h3', {}, title), ...content);
 // classes de débit : parts d'un tout, de la meilleure à la plus faible
@@ -80,8 +90,10 @@ function stats(box, isDead) {
       })),
       el('p', { class: 'axis' }, el('span', {}, String(gy.years[0])), el('span', {}, String(gy.years.at(-1))))]));
     const t = (r) => hours(r.duration);
-    ranks.replaceChildren(...(u ? [block(tr('Artistes les plus écoutés'), u.artists, undefined, t), block(tr('Releases les plus écoutées'), u.releases, undefined, t, false),
-      block(tr('Pistes les plus écoutées'), u.tracks, undefined, t, false), block(tr('Par utilisateur'), u.users, undefined, t)] : []),
+    ranks.replaceChildren(...(u ? [block(tr('Artistes les plus écoutés'), u.artists, (r) => link(`#/artists/${encodeURIComponent(r.name)}`, r.name), t),
+      block(tr('Releases les plus écoutées'), u.releases, (r) => link(relHref(r.name, r.id), relName(r.name)), t, false,
+        (r) => document.dispatchEvent(new CustomEvent('play-release', { detail: { releaseId: r.id } }))),
+      block(tr('Pistes les plus écoutées'), u.tracks, (r) => link(relHref(r.release_name, r.release_id), r.name), t, false, playTrack), block(tr('Par utilisateur'), u.users, undefined, t)] : []),
     ...(s ? [block(tr('Par genre'), s.genres), block(tr('Par groupe'), s.groups)] : []));
   }
   const pct = (a, b) => (b ? ` (${Math.round(100 * a / b)} %)` : '');

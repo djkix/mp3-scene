@@ -10,14 +10,14 @@ export class ApiError extends Error {
 // Utilisateur connecté ({username, role}) ou null ; partagé entre le routeur et les vues.
 export const session = { user: null };
 
-export async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body, keepalive = false } = {}) {
   const headers = {};
   if (method !== 'GET') headers['X-CSRF'] = '1';
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let res;
   try {
     res = await fetch('/api' + path, {
-      method, headers, credentials: 'same-origin',
+      method, headers, keepalive, credentials: 'same-origin',
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {

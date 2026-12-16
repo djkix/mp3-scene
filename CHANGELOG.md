@@ -4,6 +4,18 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.32](https://github.com/djkix/mp3-scene/compare/v1.85.31...v1.85.32) (2026-12-16)
+
+### Résumé
+
+**Statistiques : temps réellement écouté, classements à ouvrir et à lire.**
+
+- Temps écouté : mesuré par le lecteur (sans les pauses, les coupures de réseau ni les sauts dans la piste), au lieu de
+  la durée entière de chaque piste lancée. Les écoutes passées sont estimées une fois au démarrage : la durée de la
+  piste, au plus le temps écoulé avant l'écoute suivante.
+- Admin › Statistiques : bouton de lecture sur les releases et les pistes les plus écoutées, dont le nom ouvre la
+  release ; les artistes mènent à leur page, aussi dans les statistiques personnelles.
+
 ## [1.85.31](https://github.com/djkix/mp3-scene/compare/v1.85.30...v1.85.31) (2026-12-16)
 
 ### Résumé

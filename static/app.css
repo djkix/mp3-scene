@@ -823,6 +823,7 @@ dialog.pl-add .status { padding: 8px 0; min-height: 1em; }
 .share-list button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 8px; border: 0;
   background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .share-list button:hover { background: var(--hover); }
+.bars td.go { width: 1%; padding-right: 0; }
 .bars td.bar { width: 40%; padding-inline: 4px; }
 .bars td.bar span { display: block; height: 8px; min-width: 2px; border-radius: 1px; background: var(--accent); }
 .grp-title { margin: 0; padding: 14px 12px 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }

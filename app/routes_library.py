@@ -9,7 +9,7 @@ import time
 from collections import Counter
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from PIL import Image
@@ -1299,11 +1299,12 @@ def history_releases(sort: Sort | None = None, dir: Dir = "asc", offset: int = Q
 
 @router.get("/api/stats")
 def stats(days: int = Query(0, ge=0, le=36500), user=Depends(current_user), conn=Depends(get_conn)):
-    """Statistiques d'écoute de l'utilisateur sur les `days` derniers jours (0 : tout l'historique)."""
+    """Statistiques d'écoute de l'utilisateur sur les `days` derniers jours (0 : tout l'historique) ; les durées
+    sont le temps réellement écouté."""
     uid, since = user["id"], time.time() - days * 86400 if days else 0
     src = "plays p JOIN tracks t ON t.id=p.track_id JOIN releases r ON r.id=t.release_id"
     where = "WHERE p.user_id=? AND p.played_at>=?"
-    total = conn.execute(f"SELECT COUNT(*) AS plays, COALESCE(SUM(t.duration), 0) AS duration FROM {src} {where}",
+    total = conn.execute(f"SELECT COUNT(*) AS plays, COALESCE(SUM(p.listened), 0) AS duration FROM {src} {where}",
                          (uid, since)).fetchone()
 
     def top(col):
@@ -1316,14 +1317,14 @@ def stats(days: int = Query(0, ge=0, le=36500), user=Depends(current_user), conn
         f" ORDER BY plays DESC, track_id LIMIT 10) n JOIN {TRACK_FROM} WHERE t.id=n.track_id"
         " ORDER BY n.plays DESC, t.id", (uid, since, uid))]
     days = [dict(r) for r in conn.execute(
-        f"SELECT strftime('%Y-%m-%d', p.played_at, 'unixepoch', 'localtime') AS name, COUNT(*) AS n, COALESCE(SUM(t.duration), 0) AS duration"
+        f"SELECT strftime('%Y-%m-%d', p.played_at, 'unixepoch', 'localtime') AS name, COUNT(*) AS n, COALESCE(SUM(p.listened), 0) AS duration"
         f" FROM {src} {where} GROUP BY 1 ORDER BY 1 DESC LIMIT 31", (uid, since))]
     # heures d'écoute : jour de la semaine (0 : lundi) × heure, à l'heure locale du serveur (TZ du conteneur)
     hours = [{"d": (int(r[0]) + 6) % 7, "h": int(r[1]), "n": r[2]} for r in conn.execute(
         "SELECT strftime('%w', played_at, 'unixepoch', 'localtime'), strftime('%H', played_at, 'unixepoch', 'localtime'), COUNT(*)"
         " FROM plays p WHERE p.user_id=? AND p.played_at>=? GROUP BY 1, 2", (uid, since))]
     months = [dict(r) for r in conn.execute(
-        f"SELECT strftime('%Y-%m', p.played_at, 'unixepoch', 'localtime') AS name, COUNT(*) AS n, COALESCE(SUM(t.duration), 0) AS duration"
+        f"SELECT strftime('%Y-%m', p.played_at, 'unixepoch', 'localtime') AS name, COUNT(*) AS n, COALESCE(SUM(p.listened), 0) AS duration"
         f" FROM {src} {where} GROUP BY 1 ORDER BY 1", (uid, since))]
     return {"plays": total["plays"], "duration": total["duration"], "tracks": tracks, "days": days, "hours": hours, "months": months,
             "artists": top("COALESCE(t.artist, r.tag_artist, r.artist)"), "genres": top("COALESCE(t.genre, r.genre)"),
@@ -1335,6 +1336,20 @@ def add_play(track_id: Id, user=Depends(current_user), conn=Depends(get_conn)):
     _check_item(conn, "track", track_id)
     conn.execute("INSERT INTO plays(user_id, track_id, played_at) VALUES (?,?,?)", (user["id"], track_id, time.time()))
     conn.execute("DELETE FROM play_errors WHERE track_id=? AND ignored=0", (track_id,))  # écoutée : plus illisible
+    conn.commit()
+
+
+class Listened(BaseModel):
+    seconds: float = Field(ge=0, le=MAX_INT)
+
+
+@router.put("/api/history/{track_id}", status_code=204)
+def set_listened(track_id: Id, body: Listened, user=Depends(current_user), conn=Depends(get_conn)):
+    """Temps réellement écouté de la dernière écoute de cette piste, total envoyé au fil de la lecture : il ne baisse
+    pas, et ne dépasse pas le temps passé depuis le lancement (30 s de marge, l'inscription a pu tarder)."""
+    conn.execute("UPDATE plays SET listened=MAX(listened, MIN(?, ? - played_at + 30)) WHERE rowid=(SELECT rowid FROM plays"
+                 " WHERE user_id=? AND track_id=? ORDER BY played_at DESC, rowid DESC LIMIT 1)",
+                 (body.seconds, time.time(), user["id"], track_id))
     conn.commit()
 
 

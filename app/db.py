@@ -128,6 +128,13 @@ def init(data_dir: Path) -> None:
             conn.execute("ALTER TABLE scan_state ADD COLUMN lossless_split INTEGER")
             conn.execute("UPDATE releases SET hires=(" + HIRES_SQL.format("releases.id") + "), lossless=("
                          + LOSSLESS_SQL.format("releases.id") + ")")
+        # 1.85.32 : temps réellement écouté, mesuré par le lecteur. Les écoutes d'avant sont estimées : la durée de la
+        # piste, au plus le temps passé avant l'écoute suivante du même compte
+        if "listened" not in {r[1] for r in conn.execute("PRAGMA table_info(plays)")}:
+            conn.execute("ALTER TABLE plays ADD COLUMN listened REAL NOT NULL DEFAULT 0")
+            conn.executemany("UPDATE plays SET listened=? WHERE rowid=?", conn.execute(
+                "SELECT MIN(COALESCE(t.duration, 0), COALESCE(LEAD(p.played_at) OVER (PARTITION BY p.user_id ORDER BY p.played_at, p.rowid)"
+                " - p.played_at, 1e9)), p.rowid FROM plays p JOIN tracks t ON t.id=p.track_id").fetchall())
         classify(conn)  # données rangées par une version antérieure : mêmes règles que le scanner d'aujourd'hui
         conn.execute("INSERT OR IGNORE INTO scan_state(id) VALUES (1)")
         conn.execute(f"PRAGMA user_version = {VERSION}")

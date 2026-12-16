@@ -60,10 +60,11 @@ CREATE TABLE IF NOT EXISTS favorites(
   user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
   kind TEXT NOT NULL CHECK(kind IN ('release','track')),
   item_id INTEGER NOT NULL, created_at REAL NOT NULL, PRIMARY KEY(user_id, kind, item_id));
--- historique d'écoute : une ligne par piste lancée
+-- historique d'écoute : une ligne par piste lancée ; listened : secondes réellement écoutées
 CREATE TABLE IF NOT EXISTS plays(
   user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
-  track_id INTEGER NOT NULL REFERENCES tracks ON DELETE CASCADE, played_at REAL NOT NULL);
+  track_id INTEGER NOT NULL REFERENCES tracks ON DELETE CASCADE, played_at REAL NOT NULL,
+  listened REAL NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_plays_user ON plays(user_id, played_at DESC);
 -- playlists : une piste au plus une fois par playlist, dans l'ordre d'ajout
 CREATE TABLE IF NOT EXISTS playlists(

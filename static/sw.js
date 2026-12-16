@@ -1,6 +1,6 @@
 // Service worker classique (non module). Ne met en cache que la coquille de l'interface :
 // jamais l'audio, jamais l'API, jamais le SDK Cast (autre origine).
-const VERSION = 'v165';
+const VERSION = 'v166';
 const CACHE = 'mp3-scene-' + VERSION;
 const PRECACHE = [
   '/',
@@ -13,6 +13,7 @@ const PRECACHE = [
   '/js/dom.js',
   '/js/en.js',
   '/js/i18n.js',
+  '/js/listened.js',
   '/js/mini.js',
   '/js/offline.js',
   '/js/player.js',
