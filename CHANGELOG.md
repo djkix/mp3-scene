@@ -4,6 +4,14 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.34](https://github.com/djkix/mp3-scene/compare/v1.85.33...v1.85.34) (2026-12-16)
+
+### Résumé
+
+**Pastilles Lossless et Hi-Res alignées.**
+
+- Les deux pastilles d'une release sont à la même hauteur, sur la même ligne.
+
 ## [1.85.33](https://github.com/djkix/mp3-scene/compare/v1.85.32...v1.85.33) (2026-12-16)
 
 ### Résumé
