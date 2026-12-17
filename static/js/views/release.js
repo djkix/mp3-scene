@@ -49,17 +49,27 @@ export function render(container, params) {
         el('span', {}, c.artist && c.title ? `${c.artist} - ${c.title}` : c.title || c.artist || '—')))));
         const paste = () => {
           const text = el('textarea', { class: 'paste-list', rows: 12, placeholder: '[00:00] Artiste - Titre\n[04:12] Artiste - Titre' });
+          // adresse de la page 1001Tracklists : le bouton de la fiche l'ouvre ensuite directement
+          const link = el('input', { type: 'url', class: 'paste-url', value: rel.tracklist_url || '',
+            placeholder: 'https://www.1001tracklists.com/tracklist/…', 'aria-label': t('Page 1001Tracklists') });
           text.value = (parts || []).map((c) => `[${fmtDuration(c.start)}] ${c.artist ? `${c.artist} - ` : ''}${c.title || ''}`).join('\n');
           const save = async (e) => {
             e.target.disabled = true;
             try {
+              const url = link.value.trim();
+              if (url !== (rel.tracklist_url || '')) {
+                await api(`/admin/releases/${rel.id}/tracklist-url`, { method: 'PUT', body: { url } });
+                rel.tracklist_url = url || null;
+                const a = document.querySelector('.site-1001tracklists');
+                if (a) a.href = url || 'https://www.google.com/search?q=site%3A1001tracklists.com+' + encodeURIComponent(mixQuery(rel));
+              }
               const r = await api(`/admin/tracks/${tk.id}/chapters`, { method: 'PUT', body: { text: text.value } });
               if (r.ignored) player.flash(t('Morceaux ignorés, après la fin de la piste : {0}.', r.ignored));
               loadChapters();
             }
             catch (err) { player.flash(err.message); e.target.disabled = false; }
           };
-          list.replaceWith(el('div', { class: 'paste-box' }, text, el('div', { class: 'inline-form' },
+          list.replaceWith(el('div', { class: 'paste-box' }, link, text, el('div', { class: 'inline-form' },
             el('button', { type: 'button', class: 'primary', onclick: save }, t('Enregistrer')),
             el('button', { type: 'button', onclick: loadChapters }, t('Annuler')))));
           text.focus();
@@ -143,12 +153,15 @@ function header(rel) {
         shareButton('release', rel.id, relName(rel.name)))),
       el('div', { class: 'detail-tools bar-group' },
         // logos dessinés dans la feuille de style (aucune image chargée depuis ces sites)
-        ...[['Discogs', 'https://www.discogs.com/search/?type=release&q=', query(rel)], ['Beatport', 'https://www.beatport.com/search?q=', query(rel)],
-          // 1001Tracklists ne lit pas une recherche passée dans l'adresse : Google, limité à son site
-          ['1001Tracklists', 'https://www.google.com/search?q=site%3A1001tracklists.com+', mixQuery(rel)],
-          ['YouTube', 'https://www.youtube.com/results?search_query=', query(rel)]].map(([site, url, q]) => el('a', { class: `round site site-${site.toLowerCase()}`,
-          target: '_blank', rel: 'noopener noreferrer', title: t('Chercher sur {0}', site), 'aria-label': t('Chercher sur {0}', site),
-          href: url + encodeURIComponent(q) })),
+        ...[['Discogs', 'https://www.discogs.com/search/?type=release&q=' + encodeURIComponent(query(rel))],
+          ['Beatport', 'https://www.beatport.com/search?q=' + encodeURIComponent(query(rel))],
+          // la page retenue pour cette release ; sinon une recherche Google limitée au site (1001Tracklists ne lit pas
+          // une recherche passée dans l'adresse)
+          ['1001Tracklists', rel.tracklist_url || 'https://www.google.com/search?q=site%3A1001tracklists.com+' + encodeURIComponent(mixQuery(rel)),
+            rel.tracklist_url && t('Ouvrir sur {0}', '1001Tracklists')],
+          ['YouTube', 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query(rel))]].map(([site, href, label]) => el('a', {
+          class: `round site site-${site.toLowerCase()}`, target: '_blank', rel: 'noopener noreferrer',
+          title: label || t('Chercher sur {0}', site), 'aria-label': label || t('Chercher sur {0}', site), href })),
         // emplacement du dossier (à copier pour l'ouvrir sur le NAS) : dans une fenêtre
         el('button', { type: 'button', class: 'round', 'data-ico': 'folder', title: t('Emplacement du dossier'), 'aria-label': t('Emplacement du dossier'),
           onclick: () => showPath(rel.path) }),

@@ -862,6 +862,14 @@ def test_chapters_tech_artist_years_and_activity(admin_client, user_client, libr
     assert [(x["artist"], x["start"]) for x in ch] == [("Sasha", 0), ("Bedrock", 390)]
     assert admin_client.put(url, json={"text": ""}).json() == {"count": 0, "ignored": 0} and user_client.get(f"/api/tracks/{tid}/chapters").json() == []
     assert admin_client.put("/api/admin/tracks/99999/chapters", json={"text": ""}).status_code == 404
+    # page 1001Tracklists retenue pour la release : seulement une adresse de ce site, vide l'oublie
+    u, page = f"/api/admin/releases/{rel['id']}/tracklist-url", "https://www.1001tracklists.com/tracklist/abc/camelphat.html"
+    assert user_client.put(u, json={"url": page}).status_code == 403
+    assert admin_client.put(u, json={"url": "https://evil.example/1001tracklists.com/x"}).status_code == 422
+    assert admin_client.put(u, json={"url": page}).status_code == 204
+    assert user_client.get(f"/api/releases/{rel['id']}").json()["tracklist_url"] == page
+    assert admin_client.put(u, json={"url": ""}).status_code == 204 and user_client.get(f"/api/releases/{rel['id']}").json()["tracklist_url"] is None
+    assert admin_client.put("/api/admin/releases/99999/tracklist-url", json={"url": ""}).status_code == 404
     assert admin_client.put(url, json={"text": "[00:00] 2ManyDJs - Intro\n[01:55] INXS - Mediate"}).json()["count"] == 2
     # page d'un artiste : les mixes où un chapitre est de lui, à la casse près, avec l'endroit où il commence
     hit = user_client.get("/api/tracks?mixes=inxs").json()["items"]
@@ -2009,3 +2017,28 @@ def test_lossless_filter_in_lists_and_smart_playlists(user_client, library, conn
     pid = user_client.post("/api/playlists", json={"name": "Sans perte", "rules": {"lossless": True}}).json()["id"]
     tracks = user_client.get(f"/api/playlists/{pid}").json()["items"]
     assert tracks and {t["release_name"] for t in tracks} == {A}
+
+
+def test_mix_tracklist_is_read_from_the_tags_comment(app, settings, make_mp3):
+    from mutagen.id3 import COMM, ID3
+    from app import scanner
+    d = settings.music_root / "Live/Mix-Essential_Mix-2023-GRP"
+    d.mkdir(parents=True)
+    p = make_mp3(d / "01-mix.mp3", title="Essential Mix", artist="DJ")
+    id3 = ID3(p)
+    id3.add(COMM(encoding=3, lang="eng", desc="", text="Tracklist :\n[00:00] A - Intro\n[12:30] B - Middle\n[45:00] C - End"))
+    id3.save(p)
+    make_mp3(d / "02-short.mp3", title="Court", artist="DJ")
+    c = db.connect(settings.data_dir)
+    scanner.scan_structure(c, settings.music_root, now=1000.0)
+    scanner.scan_tags(c, settings.music_root)
+    assert c.execute("SELECT COUNT(*) FROM chapters").fetchone()[0] == 0     # piste de test trop courte : pas lue
+    c.execute("UPDATE tracks SET duration=3600, comment_read=NULL"); c.commit()  # comme un mix d'une heure
+    scanner._scan_comments(c, settings.music_root, lambda: False)
+    rows = c.execute("SELECT t.relpath, ch.start, ch.artist FROM chapters ch JOIN tracks t ON t.id=ch.track_id ORDER BY ch.start").fetchall()
+    assert [tuple(r) for r in rows] == [("01-mix.mp3", 0, "A"), ("01-mix.mp3", 750, "B"), ("01-mix.mp3", 2700, "C")]
+    assert c.execute("SELECT COUNT(*) FROM tracks WHERE comment_read=1").fetchone()[0] == 2  # la piste sans commentaire aussi
+    scanner._scan_comments(c, settings.music_root, lambda: False)               # une seule fois
+    assert c.execute("SELECT COUNT(*) FROM chapters").fetchone()[0] == 3
+    assert scanner.comment_chapters("[00:00] A - B\n[1:20:00] C - D", 3600) == []  # tracklist d'un mix plus long
+    c.close()

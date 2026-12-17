@@ -4,6 +4,20 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.39](https://github.com/djkix/mp3-scene/compare/v1.85.38...v1.85.39) (2026-12-17)
+
+### Résumé
+
+**Tracklists lues dans les tags, page 1001Tracklists retenue, chapitres en mode voiture.**
+
+- Le scan lit le commentaire des tags des longs mixes (10 minutes ou plus) qui n'ont pas encore de chapitres : une
+  tracklist minutée qui tient dans la durée de la piste devient leurs chapitres. Chaque piste n'est lue qu'une fois,
+  et de nouveau si son fichier change. Les chapitres existants ne sont pas touchés.
+- « Coller une tracklist » a un champ pour l'adresse de la page 1001Tracklists : le bouton 1001 de la fiche ouvre
+  ensuite directement cette page au lieu d'une recherche. Vider le champ oublie l'adresse.
+- Mode voiture : dans un mix découpé en chapitres, le morceau en cours s'affiche en grand avec « Chapitre 3 sur 12 »,
+  et les boutons précédent et suivant changent de chapitre.
+
 ## [1.85.38](https://github.com/djkix/mp3-scene/compare/v1.85.37...v1.85.38) (2026-12-17)
 
 ### Résumé

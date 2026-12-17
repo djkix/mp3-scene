@@ -35,7 +35,7 @@ DATE = "COALESCE(NULLIF(r.released_at, 0), r.added_at)"
 # artiste : tag commun s'il existe, sinon celui extrait du nom
 RELEASE_COLS = """r.id, r.name, r.path, r.category, r.added_at, """ + DATE + """ AS date, r.size, r.track_count, r.has_nfo,
   COALESCE(r.tag_artist, r.artist) AS artist, r.title, r.source, r.year, r.grp, r.genre, r.duration,
-  NULLIF(r.label, '') AS label, r.catalog, r.hidden, r.hires, r.lossless,
+  NULLIF(r.label, '') AS label, r.catalog, r.hidden, r.hires, r.lossless, r.tracklist_url,
   """ + BITRATE + """ AS bitrate, (f.item_id IS NOT NULL) AS favorite"""
 RELEASE_FROM = "releases r LEFT JOIN favorites f ON f.user_id=? AND f.kind='release' AND f.item_id=r.id"
 TRACK_COLS = """t.id, t.release_id, r.name AS release_name, r.source, r.grp, t.relpath, t.disc, t.size, t.title, t.artist,

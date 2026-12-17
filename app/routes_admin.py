@@ -26,7 +26,7 @@ _ACTIONS = {
     ("PATCH", "/releases/{rid}"): "Correction", ("PATCH", "/releases"): "Correction en lot",
     ("PUT", "/releases/{rid}/cover"): "Pochette ajoutée", ("POST", "/releases/{rid}/cover/fetch"): "Pochette ajoutée", ("DELETE", "/releases/{rid}/cover"): "Pochette retirée",
     ("PUT", "/titles/aliases"): "Titres fusionnés", ("DELETE", "/titles/aliases"): "Titres séparés",
-    ("PUT", "/tracks/{track_id}/chapters"): "Tracklist collée",
+    ("PUT", "/tracks/{track_id}/chapters"): "Tracklist collée", ("PUT", "/releases/{rid}/tracklist-url"): "Page 1001Tracklists retenue",
     ("PUT", "/releases/{rid}/keep"): "Version gardée", ("DELETE", "/releases/{rid}/keep"): "Versions réaffichées",
     ("PUT", "/artists/aliases"): "Artiste rattaché", ("DELETE", "/artists/aliases"): "Artiste détaché",
     ("PUT", "/labels/aliases"): "Label rattaché", ("DELETE", "/labels/aliases"): "Label détaché",
@@ -727,6 +727,21 @@ def paste_chapters(track_id: Id, body: Tracklist, conn=Depends(get_conn)):
     conn.execute("UPDATE releases SET cue_done=1 WHERE id=?", (row["release_id"],))
     conn.commit()
     return {"count": len(parts), "ignored": len(discs[0]) - len(parts)}
+
+
+class TracklistUrl(BaseModel):
+    url: str = Field(max_length=500)
+
+
+@router.put("/releases/{rid}/tracklist-url", status_code=204)
+def tracklist_url(rid: Id, body: TracklistUrl, conn=Depends(get_conn)):
+    """Page 1001Tracklists de la release, ouverte par le bouton de la fiche à la place d'une recherche ; vide, l'oublie."""
+    url = body.url.strip()
+    if url and not re.fullmatch(r"https://(?:www\.)?1001tracklists\.com/[^\s\"'<>]+", url):
+        raise HTTPException(422, "Adresse attendue : une page de 1001tracklists.com.")
+    if conn.execute("UPDATE releases SET tracklist_url=? WHERE id=?", (url or None, rid)).rowcount == 0:
+        raise HTTPException(404, "Release introuvable.")
+    conn.commit()
 
 
 class Alias(BaseModel):

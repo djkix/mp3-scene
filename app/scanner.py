@@ -526,7 +526,7 @@ def _scan_tags(conn, root, should_stop):
             except OSError as e:
                 log.warning("piste illisible, relue au prochain scan : %s/%s (%s)", t["path"], t["relpath"], e)
         conn.executemany("UPDATE tracks SET title=?, artist=?, genre=?, duration=?, bitrate=?, bpm=?, key=?, year=?,"
-                         " sample_rate=?, bits=?, tags_read=1"
+                         " sample_rate=?, bits=?, tags_read=1, comment_read=NULL"
                          " WHERE id=?", done)
         relist(conn, gone)
         read += len(done)
@@ -544,6 +544,7 @@ def _scan_tags(conn, root, should_stop):
     _scan_dates(conn, root, should_stop)
     _scan_cues(conn, root, should_stop)
     _scan_nfo_text(conn, root, should_stop)
+    _scan_comments(conn, root, should_stop)
     return read
 
 
@@ -645,6 +646,64 @@ def _scan_nfo_text(conn, root, should_stop):
         conn.commit()
 
 
+
+# longues pistes dont le commentaire des tags n'a pas été lu, sans chapitres, release aux .cue déjà lus (sinon la
+# lecture des .cue effacerait les chapitres trouvés ici)
+_COMMENT_TODO = ("t.duration>=600 AND t.tags_read=1 AND t.comment_read IS NULL"
+                 " AND NOT EXISTS (SELECT 1 FROM chapters c WHERE c.track_id=t.id)"
+                 " AND (SELECT cue_done FROM releases WHERE id=t.release_id)=1")
+
+
+def _comment(path) -> str:
+    """Texte des commentaires des tags du fichier (ID3 COMM, ou « comment » / « description » des autres formats)."""
+    with security.open_regular(path) as raw:
+        f = _Watched(raw)
+        try:
+            m = mutagen.File(f)
+        except Exception:
+            m = None
+        if f.error is not None:
+            raise f.error
+    tags = getattr(m, "tags", None)
+    if not tags:
+        return ""
+    if hasattr(tags, "getall"):  # ID3
+        return "\n".join(str(x) for x in tags.getall("COMM"))
+    return "\n".join(str(v) for k in ("comment", "description") for v in (tags.get(k) or []))
+
+
+def comment_chapters(text: str, duration: float) -> list[dict]:
+    """Chapitres tirés d'une tracklist minutée (format des NFO ou copie de 1001Tracklists) ; vide si les temps ne tiennent
+    pas dans la durée de la piste (un commentaire d'album ou une tracklist d'un autre mix)."""
+    discs = nfo.tracklist(text)
+    parts = discs[0] if len(discs) == 1 else nfo.tracklist_1001(text)
+    if not parts or not duration or parts[-1]["start"] >= duration:
+        return []
+    return parts
+
+
+def _scan_comments(conn, root, should_stop):
+    """Chapitres des longs mixes lus dans le commentaire de leurs tags, une fois par piste (relu si le fichier change)."""
+    last = 0  # chaque piste tentée au plus une fois par scan (fichier illisible : nouvel essai au suivant)
+    while not should_stop():
+        rows = conn.execute("SELECT t.id, t.duration, r.path, t.relpath FROM tracks t JOIN releases r ON r.id=t.release_id"
+                            f" WHERE {_COMMENT_TODO} AND t.id>? ORDER BY t.id LIMIT ?", (last, TAG_BATCH)).fetchall()
+        if not rows:
+            break
+        last = rows[-1]["id"]
+        found, done = [], []
+        for t in rows:
+            try:
+                parts = comment_chapters(_comment(security.as_roots(root).path(t["path"], t["relpath"])), t["duration"])
+            except OSError as e:
+                log.warning("commentaire illisible, relu au prochain scan : %s/%s (%s)", t["path"], t["relpath"], e)
+                continue
+            found += [(t["id"], i, c["start"], c["artist"], c["title"]) for i, c in enumerate(parts)]
+            done.append((t["id"],))
+        conn.executemany("INSERT INTO chapters(track_id, pos, start, artist, title) VALUES (?,?,?,?,?)", found)
+        conn.executemany("UPDATE tracks SET comment_read=1 WHERE id=?", done)
+        conn.commit()
+
 def _scan_cues(conn, root, should_stop):
     """Met en base les chapitres des releases dont les .cue n'ont jamais été lus (nouvelles, modifiées, ou antérieures
     à la colonne) : la recherche et le lecteur les trouvent sans relire le NAS."""
@@ -744,6 +803,7 @@ class Runner:
             pending = (conn.execute("SELECT 1 FROM tracks WHERE tags_read=0 LIMIT 1").fetchone()
                        or conn.execute("SELECT 1 FROM releases WHERE has_nfo=1 AND COALESCE(nfo_indexed, 0)<3 LIMIT 1").fetchone()
                        or conn.execute("SELECT 1 FROM releases WHERE has_cover IS NULL LIMIT 1").fetchone()
+                       or conn.execute(f"SELECT 1 FROM tracks t WHERE {_COMMENT_TODO} LIMIT 1").fetchone()
                        or conn.execute("SELECT 1 FROM releases WHERE has_nfo=1 AND (released_at IS NULL OR label IS NULL) LIMIT 1").fetchone())
         finally:
             conn.close()

@@ -26,7 +26,7 @@ const mobile = matchMedia('(max-width: 699px)');
 export const player = {
   queue: new Queue(), get audio() { return audio; }, get position() { return position(); }, events: new EventTarget(),
   playTracks, toggle, next, prev, seek, setVolume, jump, remove, clear, reset,
-  attach, detach, refresh, tick, flash, pull, enqueue, move, radio, atEnd,
+  attach, detach, refresh, tick, flash, pull, enqueue, move, radio, atEnd, skipChapter, chapter,
 };
 
 // Marque la piste en cours (classe « playing ») parmi les lignes [data-track] de `root`, à chaque changement du lecteur.
@@ -1045,6 +1045,13 @@ function paintChapter() {
     ms.metadata.title = c ? ui.chapText.textContent : title(t);
     ms.metadata.album = c ? title(t) : t.release_name || '';
   }
+}
+
+// Chapitre en cours de la piste jouée : { n (à partir de 1), total, text } ; null sans chapitres.
+function chapter() {
+  if (!chapters.length || chaptersFor !== player.queue.current()?.id) return null;
+  const i = chapterAt(position()), c = chapters[i];
+  return c ? { n: i + 1, total: chapters.length, text: c.artist && c.title ? `${c.artist} - ${c.title}` : c.title || c.artist } : null;
 }
 
 // Chapitre précédent (ou début du chapitre en cours après trois secondes) et suivant. Faux : pas de chapitre où aller.
