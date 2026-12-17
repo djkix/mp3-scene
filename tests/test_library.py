@@ -846,14 +846,21 @@ def test_chapters_tech_artist_years_and_activity(admin_client, user_client, libr
     url, paste = f"/api/admin/tracks/{tid}/chapters", "[00:00] Sasha - Xpander\n[06:30] Bedrock - Heaven Scent\n"
     assert user_client.put(url, json={"text": paste}).status_code == 403
     assert admin_client.put(url, json={"text": "rien de minuté"}).status_code == 422
-    assert admin_client.put(url, json={"text": paste}).status_code == 422             # 6:30 dépasse la piste de test
+    assert admin_client.put(url, json={"text": paste}).json() == {"count": 1, "ignored": 1}   # 6:30 dépasse la piste de test
+    assert admin_client.put(url, json={"text": "[10:00] A - B\n[12:00] C - D"}).status_code == 422  # tout dépasse
     c = db.connect(settings.data_dir); c.execute("UPDATE tracks SET duration=3600 WHERE id=?", (tid,)); c.commit(); c.close()
-    assert admin_client.put(url, json={"text": paste}).json() == {"count": 2}
+    # copie d'une page 1001Tracklists : temps seul, titre et label dessous ; au-delà d'une heure, ignoré
+    copied = ("Mau P MERTHER Artwork\n25\n25:15\nMau P - MERTHER  DEFECTED\n820\nswiftacid69\n(74.1k)\n"
+              "26\n28:32\nShakedown - At Night (Anyma Remix) DEFECTED/PANORAMA\n403\n33\n1:56:18\nA - B HIGHER LEVEL\n")
+    assert admin_client.put(url, json={"text": copied}).json() == {"count": 2, "ignored": 1}
+    assert [(x["artist"], x["title"], x["start"]) for x in user_client.get(f"/api/tracks/{tid}/chapters").json()] == \
+        [("Mau P", "MERTHER", 1515), ("Shakedown", "At Night (Anyma Remix)", 1712)]
+    assert admin_client.put(url, json={"text": paste}).json() == {"count": 2, "ignored": 0}
     ch = user_client.get(f"/api/tracks/{tid}/chapters").json()
     assert [(x["artist"], x["start"]) for x in ch] == [("Sasha", 0), ("Bedrock", 390)]
-    assert admin_client.put(url, json={"text": ""}).json() == {"count": 0} and user_client.get(f"/api/tracks/{tid}/chapters").json() == []
+    assert admin_client.put(url, json={"text": ""}).json() == {"count": 0, "ignored": 0} and user_client.get(f"/api/tracks/{tid}/chapters").json() == []
     assert admin_client.put("/api/admin/tracks/99999/chapters", json={"text": ""}).status_code == 404
-    assert admin_client.put(url, json={"text": "[00:00] 2ManyDJs - Intro\n[01:55] INXS - Mediate"}).json() == {"count": 2}
+    assert admin_client.put(url, json={"text": "[00:00] 2ManyDJs - Intro\n[01:55] INXS - Mediate"}).json()["count"] == 2
     # page d'un artiste : les mixes où un chapitre est de lui, à la casse près, avec l'endroit où il commence
     hit = user_client.get("/api/tracks?mixes=inxs").json()["items"]
     assert [x["id"] for x in hit] == [tid] and hit[0]["chapter"]["title"] == "Mediate"

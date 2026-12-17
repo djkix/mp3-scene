@@ -4,6 +4,17 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.37](https://github.com/djkix/mp3-scene/compare/v1.85.36...v1.85.37) (2026-12-17)
+
+### Résumé
+
+**Tracklists copiées depuis 1001Tracklists.**
+
+- Coller une tracklist : le texte copié d'une page 1001Tracklists est reconnu (temps seul sur sa ligne, titre dessous).
+  Les labels collés au titre, les écoutes, les pseudos et les boutons sont ignorés.
+- Les morceaux qui commencent après la fin du fichier sont ignorés, avec un message qui dit combien. Si aucun ne tient
+  dans la durée, le message donne la durée du fichier.
+
 ## [1.85.36](https://github.com/djkix/mp3-scene/compare/v1.85.35...v1.85.36) (2026-12-17)
 
 ### Résumé

@@ -187,6 +187,38 @@ def tracklist(text: str) -> list[list[dict]]:
     return out
 
 
+
+_BARE_TIME = re.compile(r"^\s*(?:(\d{1,2}):)?(\d{1,3}):(\d{2})\s*$")
+# label en capitales collé au titre par la copie de 1001Tracklists : « … (Franky Rizardo Remix) HIGHER LEVEL »,
+# « … AFTERLIFE / INTERSCOPE », « … FACTORY (WARNER MUSIC) »
+_LABEL_TAIL = re.compile(r"\s+[A-Z0-9][A-Z0-9'&.!/\-]*(?:\s+(?:/|[A-Z0-9][A-Z0-9'&.!/\-]*|\([^()a-z]*\)))*\s*$")
+
+
+def tracklist_1001(text: str) -> list[dict]:
+    """Tracklist copiée d'une page 1001Tracklists : un temps seul sur sa ligne, puis « Artiste - Titre LABEL » à la
+    ligne suivante ; le reste (numéros, écoutes, pseudos, boutons) est ignoré. Le premier morceau, souvent sans temps,
+    commence à zéro. Un morceau sans temps plus loin (joué en même temps qu'un autre) est ignoré."""
+    lines = [x.strip() for x in text.splitlines() if x.strip()]
+    out = []
+    for i, line in enumerate(lines[:-1]):
+        name = lines[i + 1]
+        if (m := _BARE_TIME.match(line)) and " - " in name:
+            start = int(m.group(1) or 0) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
+        elif not out and re.fullmatch(r"0?1", line) and " - " in name and not _BARE_TIME.match(name):
+            start = 0  # premier morceau, sans temps
+        else:
+            continue
+        # ponytail: un titre finissant par un mot en capitales (« VIP ») perd ce mot ; le label n'est pas séparable autrement
+        # deux espaces avant le label quand le titre finit en capitales (« Mau P - MERTHER  DEFECTED »)
+        if "  " in name.split(" - ", 1)[1]:
+            name = name.rsplit("  ", 1)[0]
+        elif " - " in (cut := _LABEL_TAIL.sub("", name)) and re.search(r"[a-z]", cut.split(" - ", 1)[1]):
+            name = cut
+        artist, title = name.split(" - ", 1)
+        if not out or start > out[-1]["start"]:
+            out.append({"artist": artist.strip()[:200], "title": title.strip()[:300], "start": start})
+    return out if len(out) >= 2 else []
+
 _NUMBERED = re.compile(r"^\s*(\d{1,3})\s*[.)\-]\s+(.+?)(?:\s+\[?\(?(?:\d{1,2}:)?\d{1,3}:\d{2}\)?\]?)?\s*$")
 
 

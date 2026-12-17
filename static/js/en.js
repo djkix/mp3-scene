@@ -215,6 +215,7 @@ export const EN = {
   'Releases à chapitres': 'Releases with chapters',
   'Coller une tracklist': 'Paste a tracklist',
   'Modifier la tracklist': 'Edit the tracklist',
+  'Morceaux ignorés, après la fin de la piste : {0}.': 'Tracks ignored, past the end of the file: {0}.',
   'Pistes avec tonalité': 'Tracks with key',
   'Pistes avec BPM': 'Tracks with BPM',
   'Enrichissements': 'Enrichments',

@@ -52,7 +52,11 @@ export function render(container, params) {
           text.value = (parts || []).map((c) => `[${fmtDuration(c.start)}] ${c.artist ? `${c.artist} - ` : ''}${c.title || ''}`).join('\n');
           const save = async (e) => {
             e.target.disabled = true;
-            try { await api(`/admin/tracks/${tk.id}/chapters`, { method: 'PUT', body: { text: text.value } }); loadChapters(); }
+            try {
+              const r = await api(`/admin/tracks/${tk.id}/chapters`, { method: 'PUT', body: { text: text.value } });
+              if (r.ignored) player.flash(t('Morceaux ignorés, après la fin de la piste : {0}.', r.ignored));
+              loadChapters();
+            }
             catch (err) { player.flash(err.message); e.target.disabled = false; }
           };
           list.replaceWith(el('div', { class: 'paste-box' }, text, el('div', { class: 'inline-form' },
