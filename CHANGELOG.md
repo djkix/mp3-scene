@@ -4,6 +4,16 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.38](https://github.com/djkix/mp3-scene/compare/v1.85.37...v1.85.38) (2026-12-17)
+
+### Résumé
+
+**Durées en heures, labels avec « & » retirés.**
+
+- Les durées et les temps d'une heure ou plus s'affichent « 1:05:00 » au lieu de « 65:00 », partout dans l'application.
+- Tracklist copiée de 1001Tracklists : un label qui contient « & » (« LOST & FOUND ») est retiré en entier. Les
+  chapitres déjà enregistrés ne changent pas : recoller la tracklist pour les corriger.
+
 ## [1.85.37](https://github.com/djkix/mp3-scene/compare/v1.85.36...v1.85.37) (2026-12-17)
 
 ### Résumé

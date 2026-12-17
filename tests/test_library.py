@@ -855,6 +855,8 @@ def test_chapters_tech_artist_years_and_activity(admin_client, user_client, libr
     assert admin_client.put(url, json={"text": copied}).json() == {"count": 2, "ignored": 1}
     assert [(x["artist"], x["title"], x["start"]) for x in user_client.get(f"/api/tracks/{tid}/chapters").json()] == \
         [("Mau P", "MERTHER", 1515), ("Shakedown", "At Night (Anyma Remix)", 1712)]
+    from app import nfo
+    assert [c["title"] for c in nfo.tracklist_1001("0:00\nGuy J - Metal Dreams LOST & FOUND\n5:00\nA - B")] == ["Metal Dreams", "B"]
     assert admin_client.put(url, json={"text": paste}).json() == {"count": 2, "ignored": 0}
     ch = user_client.get(f"/api/tracks/{tid}/chapters").json()
     assert [(x["artist"], x["start"]) for x in ch] == [("Sasha", 0), ("Bedrock", 390)]

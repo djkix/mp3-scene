@@ -191,7 +191,7 @@ def tracklist(text: str) -> list[list[dict]]:
 _BARE_TIME = re.compile(r"^\s*(?:(\d{1,2}):)?(\d{1,3}):(\d{2})\s*$")
 # label en capitales collé au titre par la copie de 1001Tracklists : « … (Franky Rizardo Remix) HIGHER LEVEL »,
 # « … AFTERLIFE / INTERSCOPE », « … FACTORY (WARNER MUSIC) »
-_LABEL_TAIL = re.compile(r"\s+[A-Z0-9][A-Z0-9'&.!/\-]*(?:\s+(?:/|[A-Z0-9][A-Z0-9'&.!/\-]*|\([^()a-z]*\)))*\s*$")
+_LABEL_TAIL = re.compile(r"\s+[A-Z0-9][A-Z0-9'&.!/\-]*(?:\s+(?:/|&|[A-Z0-9][A-Z0-9'&.!/\-]*|\([^()a-z]*\)))*\s*$")
 
 
 def tracklist_1001(text: str) -> list[dict]:

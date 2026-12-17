@@ -53,6 +53,6 @@ export function fmtDate(ts) {
 }
 
 export function fmtDuration(seconds) {
-  const s = Math.round(seconds || 0);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const s = Math.round(seconds || 0), pad = (n) => String(n).padStart(2, '0');
+  return s < 3600 ? `${Math.floor(s / 60)}:${pad(s % 60)}` : `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
 }
