@@ -26,6 +26,7 @@ _ACTIONS = {
     ("PATCH", "/releases/{rid}"): "Correction", ("PATCH", "/releases"): "Correction en lot",
     ("PUT", "/releases/{rid}/cover"): "Pochette ajoutée", ("POST", "/releases/{rid}/cover/fetch"): "Pochette ajoutée", ("DELETE", "/releases/{rid}/cover"): "Pochette retirée",
     ("PUT", "/titles/aliases"): "Titres fusionnés", ("DELETE", "/titles/aliases"): "Titres séparés",
+    ("PUT", "/tracks/{track_id}/chapters"): "Tracklist collée",
     ("PUT", "/releases/{rid}/keep"): "Version gardée", ("DELETE", "/releases/{rid}/keep"): "Versions réaffichées",
     ("PUT", "/artists/aliases"): "Artiste rattaché", ("DELETE", "/artists/aliases"): "Artiste détaché",
     ("PUT", "/labels/aliases"): "Label rattaché", ("DELETE", "/labels/aliases"): "Label détaché",
@@ -696,6 +697,32 @@ def keep_version(rid: Id, conn=Depends(get_conn)):
 def show_versions(rid: Id, conn=Depends(get_conn)):
     """Réaffiche toutes les versions de cette release."""
     _correct(conn, [rid, *_versions(conn, rid)], {"hidden": None})
+
+
+class Tracklist(BaseModel):
+    text: str = Field(max_length=200_000)
+
+
+@router.put("/tracks/{track_id}/chapters")
+def paste_chapters(track_id: Id, body: Tracklist, conn=Depends(get_conn)):
+    """Chapitres d'un mix tirés d'une tracklist minutée collée (« [00:00] Artiste - Titre » ou durées en fin de ligne) ;
+    ils remplacent ceux de la piste. Un texte vide les retire."""
+    row = conn.execute("SELECT release_id, duration FROM tracks WHERE id=?", (track_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Piste introuvable.")
+    discs = nfo.tracklist(body.text) if body.text.strip() else [[]]
+    if len(discs) != 1:
+        raise HTTPException(422, "Tracklist non reconnue : il faut au moins deux lignes minutées, sans « CD1 » ni « CD2 ».")
+    parts = discs[0]
+    if parts and row["duration"] and parts[-1]["start"] >= row["duration"]:
+        raise HTTPException(422, "Les temps de la tracklist dépassent la durée de la piste.")
+    conn.execute("DELETE FROM chapters WHERE track_id=?", (track_id,))
+    conn.executemany("INSERT INTO chapters(track_id, pos, start, artist, title) VALUES (?,?,?,?,?)",
+                     [(track_id, i, c["start"], c["artist"], c["title"]) for i, c in enumerate(parts)])
+    # chapitres lus en base, et pas écrasés par la lecture des .cue (qui reprend si les fichiers du dossier changent)
+    conn.execute("UPDATE releases SET cue_done=1 WHERE id=?", (row["release_id"],))
+    conn.commit()
+    return {"count": len(parts)}
 
 
 class Alias(BaseModel):

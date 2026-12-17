@@ -213,6 +213,8 @@ export const EN = {
   'Séries · familles': 'Series · families',
   'Titres à plusieurs versions': 'Titles with several versions',
   'Releases à chapitres': 'Releases with chapters',
+  'Coller une tracklist': 'Paste a tracklist',
+  'Modifier la tracklist': 'Edit the tracklist',
   'Pistes avec tonalité': 'Tracks with key',
   'Pistes avec BPM': 'Tracks with BPM',
   'Enrichissements': 'Enrichments',

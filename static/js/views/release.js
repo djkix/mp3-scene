@@ -36,18 +36,36 @@ export function render(container, params) {
       container.querySelector('.detail-info')?.paint({ series_name: s.name, series_prev: s.items[i - 1], series_next: i >= 0 ? s.items[i + 1] : null });
     }).catch(() => {}); // facultatif
     // chapitres d'un long mix, lus dans le fichier .cue de la release : un clic lance la piste à cet endroit
-    api(`/releases/${rel.id}/chapters`).then((byTrack) => {
+    // administrateur : sur un long mix (10 min et plus), coller une tracklist minutée la remplace (vide, la retire)
+    const loadChapters = () => api(`/releases/${rel.id}/chapters`).then((byTrack) => {
       if (dead) return;
       chap.replaceChildren(...rel.tracks.flatMap((tk, i) => {
         const parts = byTrack[tk.id];
-        if (!parts) return [];
-        return [el('h2', { class: 'nfo-h' }, rel.tracks.length > 1 ? `${t('Chapitres')} · ${tk.title || tk.filename}` : t('Chapitres')),
-          el('ol', { class: 'chapters', 'data-track': tk.id }, parts.map((c) => el('li', {}, el('button', { type: 'button',
-            onclick: () => player.playTracks(rel.tracks, i, c.start) },
-          el('span', { class: 'ch-time' }, fmtDuration(c.start)),
-          el('span', {}, c.artist && c.title ? `${c.artist} - ${c.title}` : c.title || c.artist || '—')))))];
+        const edit = session.user?.role === 'admin' && tk.duration >= 600;
+        if (!parts && !edit) return [];
+        const list = el('ol', { class: 'chapters', 'data-track': tk.id }, (parts || []).map((c) => el('li', {}, el('button', { type: 'button',
+          onclick: () => player.playTracks(rel.tracks, i, c.start) },
+        el('span', { class: 'ch-time' }, fmtDuration(c.start)),
+        el('span', {}, c.artist && c.title ? `${c.artist} - ${c.title}` : c.title || c.artist || '—')))));
+        const paste = () => {
+          const text = el('textarea', { class: 'paste-list', rows: 12, placeholder: '[00:00] Artiste - Titre\n[04:12] Artiste - Titre' });
+          text.value = (parts || []).map((c) => `[${fmtDuration(c.start)}] ${c.artist ? `${c.artist} - ` : ''}${c.title || ''}`).join('\n');
+          const save = async (e) => {
+            e.target.disabled = true;
+            try { await api(`/admin/tracks/${tk.id}/chapters`, { method: 'PUT', body: { text: text.value } }); loadChapters(); }
+            catch (err) { player.flash(err.message); e.target.disabled = false; }
+          };
+          list.replaceWith(el('div', { class: 'paste-box' }, text, el('div', { class: 'inline-form' },
+            el('button', { type: 'button', class: 'primary', onclick: save }, t('Enregistrer')),
+            el('button', { type: 'button', onclick: loadChapters }, t('Annuler')))));
+          text.focus();
+        };
+        return [el('h2', { class: 'nfo-h' }, rel.tracks.length > 1 ? `${t('Chapitres')} · ${tk.title || tk.filename}` : t('Chapitres'),
+          edit ? el('button', { type: 'button', class: 'chip keep', onclick: paste }, parts ? t('Modifier la tracklist') : t('Coller une tracklist')) : null),
+        list];
       }));
     }).catch(() => {}); // facultatif
+    loadChapters();
     // même artiste et même titre, sortis par un autre groupe ou d'une autre source : débit et pistes pour comparer
     api(`/releases/${rel.id}/versions`).then((list) => {
       if (dead || !list.length) return;

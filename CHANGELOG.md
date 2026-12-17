@@ -4,6 +4,19 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.36](https://github.com/djkix/mp3-scene/compare/v1.85.35...v1.85.36) (2026-12-17)
+
+### Résumé
+
+**Coller une tracklist sur un mix.**
+
+- Fiche d'une release : sur une piste de 10 minutes ou plus, l'administrateur colle une tracklist minutée
+  (« [00:00] Artiste - Titre », ou une durée en fin de ligne). Elle devient des chapitres cliquables, que la recherche
+  trouve aussi.
+- « Modifier la tracklist » reprend le texte actuel pour le corriger ; un texte vide retire les chapitres.
+- Un texte non reconnu, ou des temps qui dépassent la durée de la piste, sont refusés avec un message.
+- Journal 1.85.35 corrigé : « Sundfoer » trouve « Sundfør », mais pas « Sundfor ».
+
 ## [1.85.35](https://github.com/djkix/mp3-scene/compare/v1.85.34...v1.85.35) (2026-12-16)
 
 ### Résumé
@@ -15,8 +28,8 @@ Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce jou
 - Page d'un artiste : ses pistes Navidrome s'affichent au-dessus des releases, cinq d'abord, le reste en un clic.
 - Admin › Contrôle qualité : liste des artistes Navidrome en double, avec un bouton pour écarter les faux doublons.
 - Réglages audio : économie de données à 128 ou 192 kbit/s. Sur Android, elle ne s'applique que hors Wi-Fi.
-- Recherche : les caractères spéciaux ne comptent plus. « Sundfør », « Sundfor » et « Sundfoer » donnent les mêmes
-  résultats. L'index est refait une fois au premier démarrage.
+- Recherche : les caractères spéciaux ne comptent plus. « Sundfør » et « Sundfor » donnent les mêmes résultats, et
+  « Sundfoer » trouve aussi « Sundfør ». L'index est refait une fois au premier démarrage.
 - Onglet Navidrome : le champ de recherche est retiré, la recherche du haut s'en charge.
 - Titres : une majuscule à chaque mot, le reste du mot ne change pas.
 - Pistes affichées « 01 - [Va] » : quand le numéro de piste a pris la place de l'artiste dans les tags, l'artiste et le
