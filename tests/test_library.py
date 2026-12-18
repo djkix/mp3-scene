@@ -2044,7 +2044,7 @@ def test_mix_tracklist_is_read_from_the_tags_comment(app, settings, make_mp3):
     c.close()
 
 
-def test_mix_tracklists_are_fetched_from_discogs(app, settings, user_client):
+def test_mix_tracklists_are_fetched_from_discogs(app, settings, user_client, admin_client):
     from app import discogs
     c = db.connect(settings.data_dir)
     def release(name, cat, lengths, category="02.Various Artists - Compilations"):
@@ -2090,5 +2090,13 @@ def test_mix_tracklists_are_fetched_from_discogs(app, settings, user_client):
     # durées qui ne tiennent pas dans la piste : autre édition, écartée
     assert discogs.fit(pages["R1"], [1800, 3000]) is None and discogs.fit(pages["R1"], [1800]) is None
     assert discogs.query("Defected_MK_In_The_House_Mixed_By_MK-2CD") == "Defected MK In The House MK"
+    # page 1001Tracklists sans temps de passage, collée : liste sans chapitres, morceaux joués par-dessus marqués « w/ »
+    page = "01\nSIX40TWO - ID\nrwsantos\nSIX40TWO Alarma Artwork\n02\nSIX40TWO - Alarma NUMANA\n37\nw/\n" \
+           "Swedish House Mafia ft. Tinie Tempah - Miami 2 Ibiza POPHOUSE/EMI\ncorrect cue time is\n45:36\nartemytoff\n"
+    assert admin_client.put(f"/api/admin/tracks/{t1}/chapters", json={"text": page}).json() == {"count": 0, "ignored": 0, "listed": 3}
+    assert ch(t1) == [] and user_client.get(f"/api/releases/{timed}/tracklist").json()[str(t1)][2] == \
+        {"artist": "w/ Swedish House Mafia ft. Tinie Tempah", "title": "Miami 2 Ibiza"}
+    assert admin_client.put(f"/api/admin/tracks/{t1}/chapters", json={"text": ""}).status_code == 200
+    assert user_client.get(f"/api/releases/{timed}/tracklist").json() == {}
     assert discogs.query("USA_And_Canada_Tour_Mixtape-FREEWEB") == "USA And Canada Tour Mixtape" and discogs.query("DJ-Kicks") == "DJ-Kicks"
     c.close()

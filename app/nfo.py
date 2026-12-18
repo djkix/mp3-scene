@@ -208,16 +208,30 @@ def tracklist_1001(text: str) -> list[dict]:
             start = 0  # premier morceau, sans temps
         else:
             continue
-        # ponytail: un titre finissant par un mot en capitales (« VIP ») perd ce mot ; le label n'est pas séparable autrement
-        # deux espaces avant le label quand le titre finit en capitales (« Mau P - MERTHER  DEFECTED »)
-        if "  " in name.split(" - ", 1)[1]:
-            name = name.rsplit("  ", 1)[0]
-        elif " - " in (cut := _LABEL_TAIL.sub("", name)) and re.search(r"[a-z]", cut.split(" - ", 1)[1]):
-            name = cut
-        artist, title = name.split(" - ", 1)
         if not out or start > out[-1]["start"]:
-            out.append({"artist": artist.strip()[:200], "title": title.strip()[:300], "start": start})
+            out.append({**_name_1001(name), "start": start})
     return out if len(out) >= 2 else []
+
+
+def names_1001(text: str) -> list[dict]:
+    """Morceaux d'une page 1001Tracklists sans temps de passage (live en streaming) : la ligne « Artiste - Titre » qui
+    suit un numéro ; un morceau joué par-dessus (« w/ ») est marqué ainsi. Vide s'il y en a moins de deux."""
+    lines = [x.strip() for x in text.splitlines() if x.strip()]
+    out = [{**_name_1001(name), **({"artist": "w/ " + _name_1001(name)["artist"]} if line == "w/" else {})}
+           for line, name in zip(lines, lines[1:]) if re.fullmatch(r"\d{1,3}|w/", line) and " - " in name]
+    return out if len(out) >= 2 else []
+
+
+def _name_1001(name: str) -> dict:
+    """{artist, title} d'une ligne « Artiste - Titre LABEL » de 1001Tracklists, sans le label."""
+    # ponytail: un titre finissant par un mot en capitales (« VIP ») perd ce mot ; le label n'est pas séparable autrement
+    # deux espaces avant le label quand le titre finit en capitales (« Mau P - MERTHER  DEFECTED »)
+    if "  " in name.split(" - ", 1)[1]:
+        name = name.rsplit("  ", 1)[0]
+    elif " - " in (cut := _LABEL_TAIL.sub("", name)) and re.search(r"[a-z]", cut.split(" - ", 1)[1]):
+        name = cut
+    artist, title = name.split(" - ", 1)
+    return {"artist": artist.strip()[:200], "title": title.strip()[:300]}
 
 _NUMBERED = re.compile(r"^\s*(\d{1,3})\s*[.)\-]\s+(.+?)(?:\s+\[?\(?(?:\d{1,2}:)?\d{1,3}:\d{2}\)?\]?)?\s*$")
 

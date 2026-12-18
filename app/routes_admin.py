@@ -706,7 +706,8 @@ class Tracklist(BaseModel):
 @router.put("/tracks/{track_id}/chapters")
 def paste_chapters(track_id: Id, body: Tracklist, conn=Depends(get_conn)):
     """Chapitres d'un mix tirés d'une tracklist minutée collée (« [00:00] Artiste - Titre », durées en fin de ligne, ou
-    copie d'une page 1001Tracklists) ; ils remplacent ceux de la piste. Un texte vide les retire."""
+    copie d'une page 1001Tracklists) ; ils remplacent ceux de la piste. Une page 1001Tracklists sans temps donne une
+    liste de morceaux sans chapitres. Un texte vide retire chapitres et liste."""
     row = conn.execute("SELECT release_id, duration FROM tracks WHERE id=?", (track_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "Piste introuvable.")
@@ -714,13 +715,23 @@ def paste_chapters(track_id: Id, body: Tracklist, conn=Depends(get_conn)):
     if len(discs) != 1:  # copie d'une page 1001Tracklists : un temps seul par ligne, le titre dessous
         discs = [nfo.tracklist_1001(body.text)]
     if body.text.strip() and not discs[0]:
-        raise HTTPException(422, "Tracklist non reconnue : il faut au moins deux morceaux minutés, sans « CD1 » ni « CD2 ».")
+        # page 1001Tracklists sans temps de passage : morceaux gardés en liste, sans chapitres
+        if not (names := nfo.names_1001(body.text)):
+            raise HTTPException(422, "Tracklist non reconnue : il faut au moins deux morceaux minutés, sans « CD1 » ni « CD2 ».")
+        conn.execute("DELETE FROM chapters WHERE track_id=?", (track_id,))
+        conn.execute("DELETE FROM tracklists WHERE track_id=?", (track_id,))
+        conn.executemany("INSERT INTO tracklists(track_id, pos, artist, title) VALUES (?,?,?,?)",
+                         [(track_id, i, c["artist"], c["title"]) for i, c in enumerate(names)])
+        conn.execute("UPDATE releases SET cue_done=1 WHERE id=?", (row["release_id"],))
+        conn.commit()
+        return {"count": 0, "ignored": 0, "listed": len(names)}
     # les morceaux au-delà de la fin de la piste sont ignorés (tracklist d'un set plus long que le fichier)
     parts = [c for c in discs[0] if not row["duration"] or c["start"] < row["duration"]]
     if body.text.strip() and not parts:
         m, sec = divmod(int(row["duration"]), 60)
         raise HTTPException(422, f"Tous les temps de la tracklist dépassent la fin de la piste ({m}:{sec:02d}).")
     conn.execute("DELETE FROM chapters WHERE track_id=?", (track_id,))
+    conn.execute("DELETE FROM tracklists WHERE track_id=?", (track_id,))  # une liste sans temps est remplacée
     conn.executemany("INSERT INTO chapters(track_id, pos, start, artist, title) VALUES (?,?,?,?,?)",
                      [(track_id, i, c["start"], c["artist"], c["title"]) for i, c in enumerate(parts)])
     # chapitres lus en base, et pas écrasés par la lecture des .cue (qui reprend si les fichiers du dossier changent)

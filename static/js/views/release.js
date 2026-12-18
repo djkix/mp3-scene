@@ -68,6 +68,7 @@ export function render(container, params) {
               }
               const r = await api(`/admin/tracks/${tk.id}/chapters`, { method: 'PUT', body: { text: text.value } });
               if (r.ignored) player.flash(t('Morceaux ignorés, après la fin de la piste : {0}.', r.ignored));
+              if (r.listed) player.flash(t('Aucun temps de passage : {0} morceaux enregistrés en liste, sans chapitres.', r.listed));
               loadChapters();
             }
             catch (err) { player.flash(err.message); e.target.disabled = false; }
@@ -79,7 +80,7 @@ export function render(container, params) {
         };
         const head = names ? t('Tracklist') : t('Chapitres');
         return [el('h2', { class: 'nfo-h' }, rel.tracks.length > 1 ? `${head} · ${tk.title || tk.filename}` : head,
-          edit ? el('button', { type: 'button', class: 'chip keep', onclick: paste }, parts ? t('Modifier la tracklist') : t('Coller une tracklist')) : null),
+          edit ? el('button', { type: 'button', class: 'chip keep', onclick: paste }, parts || names ? t('Modifier la tracklist') : t('Coller une tracklist')) : null),
         list];
       }));
     }).catch(() => {}); // facultatif

@@ -4,6 +4,16 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.41](https://github.com/djkix/mp3-scene/compare/v1.85.40...v1.85.41) (2026-12-18)
+
+### Résumé
+
+**Tracklist 1001Tracklists sans temps gardée en liste.**
+
+- Une page 1001Tracklists collée sans aucun temps de passage (live en streaming) n'est plus refusée : ses morceaux
+  sont enregistrés en liste sans chapitres et affichés sur la fiche, ceux joués par-dessus marqués « w/ ». Recoller
+  la page une fois les temps connus la remplace par des chapitres.
+
 ## [1.85.40](https://github.com/djkix/mp3-scene/compare/v1.85.39...v1.85.40) (2026-12-18)
 
 ### Résumé
