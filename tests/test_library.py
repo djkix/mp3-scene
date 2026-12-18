@@ -2042,3 +2042,53 @@ def test_mix_tracklist_is_read_from_the_tags_comment(app, settings, make_mp3):
     assert c.execute("SELECT COUNT(*) FROM chapters").fetchone()[0] == 3
     assert scanner.comment_chapters("[00:00] A - B\n[1:20:00] C - D", 3600) == []  # tracklist d'un mix plus long
     c.close()
+
+
+def test_mix_tracklists_are_fetched_from_discogs(app, settings, user_client):
+    from app import discogs
+    c = db.connect(settings.data_dir)
+    def release(name, cat, lengths, category="02.Various Artists - Compilations"):
+        rid = c.execute("INSERT INTO releases(path, name, parent, category, mtime, added_at, size, track_count, title, artist, catalog, cue_done, has_nfo)"
+                        " VALUES (?, ?, '', ?, 0, 0, 1, ?, ?, 'VA', ?, 1, 0)", (name, name, category, len(lengths), name.split("-")[1], cat)).lastrowid
+        return rid, [c.execute("INSERT INTO tracks(release_id, relpath, disc, size, duration) VALUES (?, ?, ?, 1, ?)",
+                               (rid, f"0{i + 1}.mp3", i + 1, d)).lastrowid for i, d in enumerate(lengths)]
+    timed, (t1, t2) = release("VA-Timed_Mix-2CD-2013-GRP", "TM01", [1800, 1500])
+    plain, (p1,) = release("VA-Defected_MK_In_The_House-2013-BF", None, [3600])
+    wrong, _ = release("VA-Mastermix_Grandmaster_Indie-2009-WRE", None, [3000])
+    radio, _ = release("VA-Radio_Show-2020-GRP", None, [3600], "03.Various Artists - Live And Radio")
+    c.commit()
+    pages = {
+        "TM01": [{"id": 1, "resource_url": "R1"}],
+        "R1": {"title": "Other", "artists": [{"name": "Various"}], "tracklist": [
+            {"position": "1-1", "type_": "track", "title": "Intro", "duration": "10:00", "artists": [{"name": "MK*", "join": "Feat."}, {"name": "Alana (2)"}]},
+            {"position": "1-2", "type_": "track", "title": "Next", "duration": "20:00", "artists": [{"name": "B"}]},
+            {"position": "", "type_": "heading", "title": "CD 2"},
+            {"position": "2-1", "type_": "track", "title": "Last", "duration": "25:00"}]},
+        "Defected MK In The House": [{"id": 2, "resource_url": "R2"}],
+        "R2": {"title": "MK In The House", "tracklist": [{"position": "1", "title": "Love Changes", "artists": [{"name": "MK"}]},
+                                                        {"position": "2", "title": "Only One"}]},
+        "Mastermix Grandmaster Indie": [{"id": 3, "resource_url": "R3"}],
+        "R3": {"title": "Mastermix Issue 365", "tracklist": [{"position": "1", "title": "X"}]},
+    }
+    calls = []
+    def get(url, headers):
+        calls.append(url)
+        assert headers == {"Authorization": "Discogs token=tok"}
+        if url.startswith(discogs.SEARCH):
+            q = dict(__import__("urllib.parse").parse.parse_qsl(url.split("?", 1)[1]))
+            return {"results": pages.get(q.get("catno") or q.get("q"), [])}
+        return pages[url]
+    assert discogs.fetch(c, "tok", get, pause=0) == 2
+    ch = lambda t: [tuple(r) for r in c.execute("SELECT start, artist, title FROM chapters WHERE track_id=? ORDER BY pos", (t,))]
+    assert ch(t1) == [(0, "MK Feat. Alana", "Intro"), (600, "B", "Next")] and ch(t2) == [(0, "", "Last")]
+    assert user_client.get(f"/api/releases/{plain}/tracklist").json() == {
+        str(p1): [{"artist": "MK", "title": "Love Changes"}, {"artist": "", "title": "Only One"}]}
+    assert user_client.get(f"/api/releases/{wrong}/tracklist").json() == {}       # titre différent : écarté
+    assert dict(c.execute("SELECT id, discogs_done FROM releases").fetchall()) == {timed: 2, plain: 2, wrong: 1, radio: None}
+    n = len(calls)
+    assert discogs.fetch(c, "tok", get, pause=0) == 0 and len(calls) == n         # une seule fois par release
+    # durées qui ne tiennent pas dans la piste : autre édition, écartée
+    assert discogs.fit(pages["R1"], [1800, 3000]) is None and discogs.fit(pages["R1"], [1800]) is None
+    assert discogs.query("Defected_MK_In_The_House_Mixed_By_MK-2CD") == "Defected MK In The House MK"
+    assert discogs.query("USA_And_Canada_Tour_Mixtape-FREEWEB") == "USA And Canada Tour Mixtape" and discogs.query("DJ-Kicks") == "DJ-Kicks"
+    c.close()

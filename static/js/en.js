@@ -214,6 +214,7 @@ export const EN = {
   'Titres à plusieurs versions': 'Titles with several versions',
   'Releases à chapitres': 'Releases with chapters',
   'Coller une tracklist': 'Paste a tracklist',
+  'Tracklist': 'Tracklist',
   'Chapitre {0} sur {1}': 'Chapter {0} of {1}',
   'Page 1001Tracklists': '1001Tracklists page',
   'Ouvrir sur {0}': 'Open on {0}',

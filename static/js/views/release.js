@@ -37,16 +37,19 @@ export function render(container, params) {
     }).catch(() => {}); // facultatif
     // chapitres d'un long mix, lus dans le fichier .cue de la release : un clic lance la piste à cet endroit
     // administrateur : sur un long mix (10 min et plus), coller une tracklist minutée la remplace (vide, la retire)
-    const loadChapters = () => api(`/releases/${rel.id}/chapters`).then((byTrack) => {
+    // chapitres, et pour les pistes qui n'en ont pas la tracklist sans temps lue sur Discogs (morceaux dans l'ordre)
+    const loadChapters = () => Promise.all([api(`/releases/${rel.id}/chapters`), api(`/releases/${rel.id}/tracklist`).catch(() => ({}))]).then(([byTrack, plain]) => {
       if (dead) return;
+      const line = (c) => c.artist && c.title ? `${c.artist} - ${c.title}` : c.title || c.artist || '—';
       chap.replaceChildren(...rel.tracks.flatMap((tk, i) => {
-        const parts = byTrack[tk.id];
+        const parts = byTrack[tk.id], names = !parts && plain[tk.id];
         const edit = session.user?.role === 'admin' && tk.duration >= 600;
-        if (!parts && !edit) return [];
-        const list = el('ol', { class: 'chapters', 'data-track': tk.id }, (parts || []).map((c) => el('li', {}, el('button', { type: 'button',
-          onclick: () => player.playTracks(rel.tracks, i, c.start) },
-        el('span', { class: 'ch-time' }, fmtDuration(c.start)),
-        el('span', {}, c.artist && c.title ? `${c.artist} - ${c.title}` : c.title || c.artist || '—')))));
+        if (!parts && !names && !edit) return [];
+        const list = names ? el('ol', { class: 'chapters plain', 'data-track': tk.id }, names.map((c) => el('li', {}, line(c))))
+          : el('ol', { class: 'chapters', 'data-track': tk.id }, (parts || []).map((c) => el('li', {}, el('button', { type: 'button',
+            onclick: () => player.playTracks(rel.tracks, i, c.start) },
+          el('span', { class: 'ch-time' }, fmtDuration(c.start)),
+          el('span', {}, line(c))))));
         const paste = () => {
           const text = el('textarea', { class: 'paste-list', rows: 12, placeholder: '[00:00] Artiste - Titre\n[04:12] Artiste - Titre' });
           // adresse de la page 1001Tracklists : le bouton de la fiche l'ouvre ensuite directement
@@ -74,7 +77,8 @@ export function render(container, params) {
             el('button', { type: 'button', onclick: loadChapters }, t('Annuler')))));
           text.focus();
         };
-        return [el('h2', { class: 'nfo-h' }, rel.tracks.length > 1 ? `${t('Chapitres')} · ${tk.title || tk.filename}` : t('Chapitres'),
+        const head = names ? t('Tracklist') : t('Chapitres');
+        return [el('h2', { class: 'nfo-h' }, rel.tracks.length > 1 ? `${head} · ${tk.title || tk.filename}` : head,
           edit ? el('button', { type: 'button', class: 'chip keep', onclick: paste }, parts ? t('Modifier la tracklist') : t('Coller une tracklist')) : null),
         list];
       }));

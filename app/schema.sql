@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS backup_runs(
 CREATE TABLE IF NOT EXISTS chapters(
   track_id INTEGER NOT NULL REFERENCES tracks ON DELETE CASCADE, pos INTEGER NOT NULL, start REAL NOT NULL,
   artist TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', PRIMARY KEY(track_id, pos));
+-- tracklist sans temps d'une longue piste, lue sur Discogs (affichée telle quelle, sans chapitres)
+CREATE TABLE IF NOT EXISTS tracklists(
+  track_id INTEGER NOT NULL REFERENCES tracks ON DELETE CASCADE, pos INTEGER NOT NULL,
+  artist TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', PRIMARY KEY(track_id, pos));
 -- pistes que le lecteur n'a pas pu lire (code de MediaError) : contrôle qualité, jusqu'à une écoute réussie ;
 -- un fichier remplacé est une nouvelle piste, la ligne part avec l'ancienne
 CREATE TABLE IF NOT EXISTS play_errors(

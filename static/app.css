@@ -528,6 +528,9 @@ a.pill:hover { filter: brightness(1.12); }
 .chapters button { display: flex; gap: 12px; width: 100%; min-height: 0; padding: 6px 8px; border: 0; border-bottom: 1px solid var(--line);
   border-radius: 0; background: none; color: var(--fg); font: 13px var(--sans); text-align: left; text-transform: none; letter-spacing: 0; }
 .chapters button:hover { background: var(--hover); }
+/* tracklist sans temps : numérotée, sans bouton */
+.chapters.plain { list-style: decimal inside; font: 13px var(--sans); }
+.chapters.plain li { padding: 6px 8px; border-bottom: 1px solid var(--line); break-inside: avoid; }
 .paste-box { display: grid; gap: 8px; }
 .paste-url { width: 100%; box-sizing: border-box; }
 .paste-list { width: 100%; box-sizing: border-box; font: inherit; font-variant-numeric: tabular-nums; }

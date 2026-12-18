@@ -153,7 +153,8 @@ def init(data_dir: Path) -> None:
                                  ("releases", "lossless", "INTEGER NOT NULL DEFAULT 0"),  # 1.85.30
                                  ("play_errors", "ignored", "INTEGER NOT NULL DEFAULT 0"),  # 1.85.31
                                  ("tracks", "comment_read", "INTEGER"),  # NULL : commentaire des tags pas lu (1.85.39)
-                                 ("releases", "tracklist_url", "TEXT")):  # page 1001Tracklists choisie (1.85.39)
+                                 ("releases", "tracklist_url", "TEXT"),  # page 1001Tracklists choisie (1.85.39)
+                                 ("releases", "discogs_done", "INTEGER")):  # NULL : pas encore cherchée sur Discogs (1.85.40)
             if col not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
         # 1.85.30 : Hi-Res selon la résolution seule, le FLAC et le WAV marqués Lossless (calculés une fois ici,
@@ -162,6 +163,13 @@ def init(data_dir: Path) -> None:
             conn.execute("ALTER TABLE scan_state ADD COLUMN lossless_split INTEGER")
             conn.execute("UPDATE releases SET hires=(" + HIRES_SQL.format("releases.id") + "), lossless=("
                          + LOSSLESS_SQL.format("releases.id") + ")")
+        # 1.85.40 : la tracklist d'un NFO n'était lue qu'à sa première indexation ; celles des releases à longues pistes
+        # encore sans chapitres sont relues une fois avec l'analyseur actuel (durées en fin de ligne, en-têtes « CD1 »…)
+        if "nfo_rechapter" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
+            conn.execute("ALTER TABLE scan_state ADD COLUMN nfo_rechapter INTEGER")
+            conn.execute("UPDATE releases SET nfo_indexed=2 WHERE has_nfo=1 AND nfo_indexed=3"
+                         " AND EXISTS (SELECT 1 FROM tracks t WHERE t.release_id=releases.id AND t.duration>=600)"
+                         " AND NOT EXISTS (SELECT 1 FROM tracks t JOIN chapters c ON c.track_id=t.id WHERE t.release_id=releases.id)")
         # 1.85.32 : temps réellement écouté, mesuré par le lecteur. Les écoutes d'avant sont estimées : la durée de la
         # piste, au plus le temps passé avant l'écoute suivante du même compte
         if "listened" not in {r[1] for r in conn.execute("PRAGMA table_info(plays)")}:

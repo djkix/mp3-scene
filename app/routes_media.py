@@ -363,6 +363,17 @@ def chapters(rid: Id, request: Request, conn=Depends(get_conn)):
     return _chapters(request, conn, rid)
 
 
+@router.get("/api/releases/{rid}/tracklist")
+def tracklist(rid: Id, conn=Depends(get_conn)):
+    """{identifiant de piste: [{artist, title}]} : tracklists sans temps (Discogs) des pistes sans chapitres."""
+    out = {}
+    for c in conn.execute("SELECT l.track_id, l.artist, capitals(l.title) AS title FROM tracklists l JOIN tracks t ON t.id=l.track_id"
+                          " WHERE t.release_id=? AND NOT EXISTS (SELECT 1 FROM chapters c WHERE c.track_id=l.track_id)"
+                          " ORDER BY l.track_id, l.pos", (rid,)):
+        out.setdefault(c["track_id"], []).append({"artist": c["artist"], "title": c["title"]})
+    return out
+
+
 @router.get("/api/tracks/{track_id}/chapters")
 def track_chapters(track_id: Id, request: Request, conn=Depends(get_conn)):
     """Chapitres d'une piste, pour le lecteur ; liste vide s'il n'y en a pas."""

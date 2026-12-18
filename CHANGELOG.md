@@ -4,6 +4,19 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.40](https://github.com/djkix/mp3-scene/compare/v1.85.39...v1.85.40) (2026-12-18)
+
+### Résumé
+
+**Tracklists des compilations mixées lues sur Discogs, NFO relus.**
+
+- Après chaque scan, les compilations et albums dont les mixes (20 minutes ou plus) n'ont pas de chapitres sont
+  cherchés sur Discogs (jeton DISCOGS_TOKEN), une fois chacun. Une tracklist avec la durée de chaque morceau, dont
+  la somme correspond au fichier, devient des chapitres ; sans durées, elle s'affiche sur la fiche en liste numérotée
+  « Tracklist », si le titre Discogs correspond à la release. Les émissions de radio ne sont pas cherchées.
+- La tracklist d'un NFO n'était lue qu'à sa première indexation : celles des releases à longues pistes encore sans
+  chapitres sont relues une fois, avec les formats reconnus depuis (durée en fin de ligne, en-tête « CD1 »).
+
 ## [1.85.39](https://github.com/djkix/mp3-scene/compare/v1.85.38...v1.85.39) (2026-12-17)
 
 ### Résumé

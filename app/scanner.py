@@ -15,7 +15,7 @@ import mutagen
 from mutagen.easyid3 import EasyID3
 from mutagen.id3 import ID3
 
-from app import artists, backup, cue, db, genres, naming, nfo, security
+from app import artists, backup, cue, db, discogs, genres, naming, nfo, security
 from app.naming import ORNAMENT, parse_release_name, unwrap
 
 # sous-dossier de disque : « CD1 », « Disc 2 », ou un simple numéro (« 1 », « 02 »)
@@ -809,6 +809,8 @@ class Runner:
             conn.close()
         if pending:
             self._launch(structure=False)
+        else:
+            discogs.start(self.settings)
         threading.Thread(target=self._watch, daemon=True, name="scan-quotidien").start()
 
     def due(self, conn, now: float) -> bool:
@@ -876,6 +878,7 @@ class Runner:
             log.info("phase tags terminée : %d piste(s) lue(s)", read)
             conn.execute("UPDATE scan_state SET status='idle', finished_at=? WHERE id=1", (time.time(),))
             conn.commit()
+            discogs.start(self.settings)  # tracklists des nouveaux mixes, en arrière-plan
         except Exception as e:
             log.exception("échec du scan")
             if conn is not None:
