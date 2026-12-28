@@ -231,6 +231,7 @@ async function buffer() {
   if (backend || fetching || !cur || audio.paused || Date.now() < fetchRetry) return;
   let ahead = Math.max(0, duration() - position());
   const keep = new Set([cur.id]);
+  if (blobs.has(cur.id)) toBlob(cur); // téléchargée pendant une pause : bascule maintenant que la lecture a repris
   // même adresse que le flux : le fichier téléchargé est identique, la position y reste valable
   const big = (cur.duration || 0) * (cur.bitrate || 320000) / 8 > CUR_MAX;
   let todo = blobs.has(cur.id) || big ? null : cur;
@@ -260,7 +261,9 @@ async function buffer() {
 function toBlob(t) {
   const url = blobs.get(t.id), o = other();
   if (!url || backend || airplay || fade || primedId !== null || loadedId !== t.id || audio.src.startsWith('blob:')) return;
-  if (audio.paused) return load(false, position()); // à l'arrêt : rechargé tel quel, sans bruit
+  // à l'arrêt, on ne touche pas à l'élément : recharger sa source ferait disparaître la notification du téléphone,
+  // et les commandes de la voiture ou du casque n'atteindraient plus la page. La bascule attend la reprise (buffer()).
+  if (audio.paused) return;
   o.preload = 'auto';
   o.tid = t.id;
   o.src = url;

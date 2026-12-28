@@ -4,6 +4,16 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.42](https://github.com/djkix/mp3-scene/compare/v1.85.41...v1.85.42) (2026-12-28)
+
+### Résumé
+
+**Commandes Bluetooth de la voiture et du casque toujours actives après une pause.**
+
+- Une piste téléchargée pendant une pause n'est plus rechargée : ce rechargement faisait disparaître la notification
+  du téléphone, et les boutons lecture de la voiture ou du casque n'atteignaient plus le lecteur.
+- La bascule sur la copie téléchargée se fait à la reprise de la lecture, sans coupure.
+
 ## [1.85.41](https://github.com/djkix/mp3-scene/compare/v1.85.40...v1.85.41) (2026-12-18)
 
 ### Résumé
