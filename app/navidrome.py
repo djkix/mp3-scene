@@ -11,6 +11,7 @@ import secrets
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -67,11 +68,20 @@ def call(s, method: str, **params) -> dict:
     return data
 
 
+def _when(iso) -> float | None:
+    """Date ISO de Subsonic (« 2026-07-12T11:52:45.307Z ») en secondes, None si absente ou illisible."""
+    try:
+        return datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
+    except (AttributeError, ValueError):
+        return None
+
+
 def _song(x: dict) -> dict:
     """Piste Subsonic -> piste du lecteur Mp3 Scene (mêmes champs que les pistes de la bibliothèque, plus `nd`)."""
     return {"id": f"nd:{x['id']}", "nd": x["id"], "title": capitals(x.get("title")), "artist": x.get("artist"),
             "release_name": x.get("album") or "", "nd_album": x.get("albumId"), "duration": x.get("duration"),
-            "bitrate": (x.get("bitRate") or 0) * 1000 or None, "genre": x.get("genre"), "disc": x.get("discNumber") or 1,
+            "bitrate": (x.get("bitRate") or 0) * 1000 or None, "genre": x.get("genre") or next((g.get("name") for g in x.get("genres") or [] if g.get("name")), None),
+            "added": _when(x.get("created")), "disc": x.get("discNumber") or 1,
             "track": x.get("track"), "year": x.get("year"), "suffix": (x.get("suffix") or "").lower(),
             "cover": f"/api/navidrome/cover/{urllib.parse.quote(x['coverArt'])}" if x.get("coverArt") else None,
             "filename": x.get("path", "").rsplit("/", 1)[-1] or x.get("title") or "",

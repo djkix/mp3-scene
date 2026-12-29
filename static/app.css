@@ -1070,7 +1070,7 @@ body.party-on #view { max-width: none; padding: 0; margin: 0; }
 }
 
 /* onglet Navidrome : pistes d'un album ou d'une recherche (numéro à la place de la vignette) */
-@media (min-width: 700px) { .nd-trk { grid-template-columns: 40px minmax(0, 1fr) 3.5rem 5rem 6rem 3.5rem 72px; } }
+@media (min-width: 700px) { .nd-trk { grid-template-columns: 40px minmax(0, 1fr) 7rem 3rem 5.5rem 3.5rem 5rem 3.5rem 72px; } }
 .nd-no { grid-area: thumb; color: var(--muted); font: 12px var(--mono); text-align: right; }
 @media (min-width: 700px) { .nd-no { grid-area: auto; } }
 .nd-head { margin: 12px; }

@@ -188,3 +188,11 @@ def test_navidrome_artist_tracks_and_duplicates(navidrome, user_client, admin_cl
     assert [[x["name"] for x in g["names"]] for g in d] == [["Tiesto", "Tiësto"], ["Röyksopp", "R\u200böyksopp"]] and d[1]["names"][1]["odd"]
     assert admin_client.delete("/api/navidrome/duplicates", params={"key": "tiesto"}, headers={"X-CSRF": "1"}).status_code == 204
     assert len(admin_client.get("/api/navidrome/duplicates").json()) == 1
+
+
+def test_navidrome_song_has_genre_and_added_date():
+    from app import navidrome
+    s = navidrome._song({"id": "a", "title": "Alright", "genres": [{"name": "House"}], "created": "2026-07-12T11:52:45.307Z"})
+    assert s["genre"] == "House" and s["added"] == 1783857165.307
+    assert navidrome._song({"id": "b", "genre": "Techno", "created": "bad"})["genre"] == "Techno"
+    assert navidrome._song({"id": "b"})["added"] is None

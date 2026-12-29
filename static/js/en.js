@@ -81,6 +81,7 @@ export const EN = {
   'seules les {0} premières sont affichées : filtrez pour affiner.': 'only the first {0} are shown: filter to narrow down.',
   'Ajouter à une playlist': 'Add to a playlist',
   'Ajouté à la playlist {0}.': 'Added to playlist {0}.',
+  'Ajouté à Navidrome le {0}': 'Added to Navidrome on {0}',
   'Nouvelle playlist': 'New playlist',
   'Créer et ajouter': 'Create and add',
   'Fermer': 'Close',

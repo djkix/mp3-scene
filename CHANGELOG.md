@@ -4,6 +4,15 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.47](https://github.com/djkix/mp3-scene/compare/v1.85.46...v1.85.47) (2026-12-29)
+
+### Résumé
+
+**Genre et date sur les pistes Navidrome**
+
+- Les lignes de pistes Navidrome affichent le genre en pastille, l'année et la date d'ajout à Navidrome, comme les releases.
+- Navidrome ne donne pas de date de sortie par morceau : la date est celle où le fichier est entré dans sa bibliothèque.
+
 ## [1.85.46](https://github.com/djkix/mp3-scene/compare/v1.85.45...v1.85.46) (2026-12-29)
 
 ### Résumé

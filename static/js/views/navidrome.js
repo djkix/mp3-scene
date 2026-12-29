@@ -1,7 +1,7 @@
 // Onglet Navidrome d'Explorer (#/navidrome) : le catalogue du serveur Navidrome, parcouru et écouté dans Mp3 Scene.
 // #/navidrome?view=newest|random|frequent|artists, #/navidrome?q=… (résultats complets, ouverts depuis la recherche générale), #/navidrome/album/<id>,
 // #/navidrome/artist/<id>. Le serveur Mp3 Scene relaie tout : le navigateur ne connaît ni l'adresse ni le compte.
-import { api, fmtDuration } from '../api.js';
+import { api, fmtDate, fmtDuration } from '../api.js';
 import { el, noCover, NO_COVER } from '../dom.js';
 import { t as tr } from '../i18n.js';
 import { player, watchPlaying } from '../player.js';
@@ -32,7 +32,10 @@ function trackRows(list, tracks, loose = false, append = false) {
     onerror: noCover }) : el('span', { class: 'nd-no' }, String(t.track || i + 1)),
   // à l'unité : « Artiste - Album » (le titre seul ne distingue pas trois « I Follow Rivers ») ; dans un album : le titre
   el('span', { class: 'rel-name', title: t.title }, [t.artist, (loose && t.release_name) || t.title].filter(Boolean).join(' - ')),
-  el('span', { class: 'rel-info' }, el('span', { class: 'mid' }, loose && t.year ? String(t.year) : ''),
+  // comme les releases : genre en pastille, puis l'année et la date d'ajout à Navidrome (il ne donne pas de date de sortie)
+  el('span', { class: 'rel-info' }, el('span', { class: 'mid' }, t.genre ? el('span', { class: 'chip' }, t.genre) : ''),
+    el('span', { class: 'mid' }, t.year ? String(t.year) : ''),
+    el('span', { class: 'mid', title: t.added ? tr('Ajouté à Navidrome le {0}', fmtDate(t.added)) : '' }, t.added ? fmtDate(t.added) : ''),
     el('span', { class: 'mid' }, t.duration ? fmtDuration(t.duration) : '—'),
     el('span', { class: 'mid rate' }, t.bitrate ? `${Math.round(t.bitrate / 1000)} kbit/s` : ''),
     el('span', { class: 'mid' }, (t.suffix || '').toUpperCase())),
