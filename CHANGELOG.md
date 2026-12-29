@@ -4,6 +4,15 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.44](https://github.com/djkix/mp3-scene/compare/v1.85.43...v1.85.44) (2026-12-29)
+
+### Résumé
+
+**La recherche Discogs ne s'arrête plus sur une requête lente**
+
+- Une requête Discogs trop lente, refusée pour excès de débit (429) ou en erreur côté serveur est réessayée jusqu'à trois fois avant d'arrêter la passe.
+- Avant, un seul délai dépassé interrompait la recherche des styles jusqu'au scan suivant.
+
 ## [1.85.43](https://github.com/djkix/mp3-scene/compare/v1.85.42...v1.85.43) (2026-12-29)
 
 ### Résumé

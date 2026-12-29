@@ -2,7 +2,8 @@
 DISCOGS_TOKEN. Une tracklist n'est gardée que si elle a autant de disques que la release a de longues pistes ; avec
 des durées, il faut en plus que leur somme tienne dans la durée de chaque piste : elle devient des chapitres. Sans
 durées, il faut que le titre Discogs corresponde au nom de la release : la liste des morceaux est affichée sans temps.
-Chaque release n'est interrogée qu'une fois ; une panne du réseau arrête le passage, repris après le scan suivant.
+Chaque release n'est interrogée qu'une fois ; une requête lente ou refusée est réessayée trois fois, puis une panne
+qui dure arrête le passage, repris après le scan suivant.
 Ensuite, les styles Discogs de chaque release (« Tech House », « Progressive House »), lus dans les résultats de recherche."""
 import logging
 import re
@@ -46,7 +47,7 @@ def _run(settings):
         finally:
             conn.close()
     except Exception:
-        log.exception("tracklists Discogs interrompues, reprises après le prochain scan")
+        log.exception("recherche Discogs interrompue, reprise après le prochain scan")
     finally:
         _lock.release()
 
@@ -54,14 +55,24 @@ def _run(settings):
 def _caller(token, get, pause):
     headers = {"Authorization": f"Discogs token={token}"}
 
-    def call(url):
+    def call(url, tries=3):
         time.sleep(pause)
         try:
             return get(url, headers)
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return {}
+            if tries > 1 and (e.code == 429 or e.code >= 500):
+                return _again(url, tries)
             raise
+        except (TimeoutError, urllib.error.URLError):  # Discogs lent ou coupure passagère : on réessaie avant d'arrêter
+            if tries > 1:
+                return _again(url, tries)
+            raise
+
+    def _again(url, tries):
+        time.sleep(pause * 20)
+        return call(url, tries - 1)
     return call
 
 

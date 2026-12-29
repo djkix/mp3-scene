@@ -2132,3 +2132,24 @@ def test_discogs_styles_are_stored_shown_and_filterable(app, settings, user_clie
     assert user_client.get("/api/filters").json()["styles"] == ["Deep House", "House", "Progressive House", "Trance"]
     pl = user_client.post("/api/playlists", json={"name": "Trance", "rules": {"style": "Trance"}})
     assert pl.status_code in (200, 201)
+
+
+def test_discogs_retries_a_slow_request_before_giving_up():
+    from app import discogs
+    n = {"calls": 0}
+
+    def slow_once(url, headers):
+        n["calls"] += 1
+        if n["calls"] == 1:
+            raise TimeoutError("The read operation timed out")
+        return {"results": []}
+    call = discogs._caller("tok", slow_once, 0)
+    assert call("u") == {"results": []} and n["calls"] == 2
+
+    def always_slow(url, headers):
+        raise TimeoutError
+    try:
+        discogs._caller("tok", always_slow, 0)("u")
+        raise AssertionError("devait abandonner")
+    except TimeoutError:
+        pass
