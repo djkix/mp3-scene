@@ -289,6 +289,8 @@ def _scan_structure(conn, root, now):
             continue
         try:
             tracks, size, nfo, n_skip = _files(entries)
+            if discs := db.flat_discs([t[0] for t in tracks]):  # « 101-… », « 201-… » : deux disques dans un dossier
+                tracks = [(t[0], d, t[2]) for t, d in zip(tracks, discs)]
             others = []
             series = db.series_release(rel)  # tout sous-dossier qui a des pistes est un disque, quel que soit son nom
             for e in entries:

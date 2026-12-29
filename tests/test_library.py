@@ -2100,3 +2100,35 @@ def test_mix_tracklists_are_fetched_from_discogs(app, settings, user_client, adm
     assert user_client.get(f"/api/releases/{timed}/tracklist").json() == {}
     assert discogs.query("USA_And_Canada_Tour_Mixtape-FREEWEB") == "USA And Canada Tour Mixtape" and discogs.query("DJ-Kicks") == "DJ-Kicks"
     c.close()
+
+
+def test_discogs_styles_are_stored_shown_and_filterable(app, settings, user_client):
+    from app import discogs
+    c = db.connect(settings.data_dir)
+    def release(name, artist, title, cat=None, category="01.Singles"):
+        return c.execute("INSERT INTO releases(path, name, parent, category, mtime, added_at, size, track_count, title, artist, catalog, has_nfo)"
+                         " VALUES (?, ?, '', ?, 0, 0, 1, 1, ?, ?, ?, 0)", (name, name, category, title, artist, cat)).lastrowid
+    single = release("Mk-Piece_Of_Me-WEB-2023-GRP", "Mk", "Piece_Of_Me")
+    comp = release("VA-Ministry_Of_Sound_The_2004_Annual-2CD-2003-OTTS", "VA", "Ministry_Of_Sound_The_2004_Annual", "MOSA033")
+    other = release("Abc-Unknown_Track-WEB-2020-GRP", "Abc", "Unknown_Track")  # Discogs ne donne qu'un autre titre
+    live = release("Dj-Live_At_Inox-2012-GRP", "Dj", "Live_At_Inox", category="04.Live And Radio")
+    c.commit()
+    hits = {"Mk Piece Of Me": [{"title": "MK - Piece Of Me", "style": ["Deep House", "House"]}],
+            "MOSA033": [{"title": "Various - The Annual 2004", "style": ["Progressive House", "Trance"]}],
+            "Abc Unknown Track": [{"title": "Abc - Something Else", "style": ["Techno"]}]}
+    calls = []
+    def get(url, headers):
+        calls.append(url)
+        q = dict(__import__("urllib.parse").parse.parse_qsl(url.split("?", 1)[1]))
+        return {"results": hits.get(q.get("catno") or q.get("q"), [])}
+    assert discogs.styles(c, "tok", get, pause=0) == 2
+    assert dict(c.execute("SELECT id, styles_done FROM releases").fetchall()) == {single: 2, comp: 2, other: 1, live: None}
+    n = len(calls)
+    assert discogs.styles(c, "tok", get, pause=0) == 0 and len(calls) == n  # une seule fois par release
+    c.close()
+    assert user_client.get(f"/api/releases/{single}").json()["styles"] == ["Deep House", "House"]
+    ids = lambda **p: {r["id"] for r in user_client.get("/api/releases", params=p).json()["items"]}
+    assert ids(style="Trance") == {comp} and ids(style=["Trance", "Deep House"]) == {single, comp}
+    assert user_client.get("/api/filters").json()["styles"] == ["Deep House", "House", "Progressive House", "Trance"]
+    pl = user_client.post("/api/playlists", json={"name": "Trance", "rules": {"style": "Trance"}})
+    assert pl.status_code in (200, 201)

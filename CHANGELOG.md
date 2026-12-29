@@ -4,6 +4,15 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.43](https://github.com/djkix/mp3-scene/compare/v1.85.42...v1.85.43) (2026-12-29)
+
+### Résumé
+
+**Numéros de CD lus dans le nom des fichiers, styles Discogs sur la fiche et dans les filtres.**
+
+- Les multi-CD aux pistes dans un seul dossier (« 101-… », « 201-… ») sont séparés en CD 1, CD 2… ; chaque bloc de chapitres porte son numéro de CD.
+- Les styles Discogs (Progressive House, Tech House…) de chaque release sont cherchés en arrière-plan, affichés sur la fiche et filtrables dans les listes et les playlists intelligentes.
+
 ## [1.85.42](https://github.com/djkix/mp3-scene/compare/v1.85.41...v1.85.42) (2026-12-28)
 
 ### Résumé

@@ -112,7 +112,7 @@ Years = Annotated[list[Annotated[int, Field(ge=0, le=MAX_INT)]] | None, Query(ma
 
 
 def _release_conds(category=None, genre=None, year=None, grp=None, artist=None, source=None, decade=None, appears=None,
-                   collab=None, label=None, lossless=False):
+                   collab=None, label=None, lossless=False, style=None):
     """Conditions SQL (et leurs paramètres) des filtres de release communs aux listes, au mix et aux playlists
     intelligentes. Les doublons masqués par un administrateur n'en font jamais partie."""
     conds, params = ["r.hidden=0"], []
@@ -121,6 +121,9 @@ def _release_conds(category=None, genre=None, year=None, grp=None, artist=None, 
         if vals := several(val):
             conds.append(f"r.{col} IN ({','.join('?' * len(vals))})")
             params += vals
+    if vals := several(style):  # styles Discogs : l'un ou l'autre
+        conds.append(f"r.id IN (SELECT release_id FROM release_styles WHERE style IN ({','.join('?' * len(vals))}))")
+        params += vals
     # années et décennies cochées ensemble : l'une ou l'autre
     years, when = several(year), []
     if years:
@@ -152,12 +155,12 @@ def _release_conds(category=None, genre=None, year=None, grp=None, artist=None, 
 def mix(category: Many = None, genre: Many = None, year: Years = None,
         grp: str | None = None, artist: str | None = None, source: Many = None,
         decade: Years = None, appears: str | None = None,
-        collab: str | None = Query(None, max_length=200), label: Many = None,
+        collab: str | None = Query(None, max_length=200), label: Many = None, style: Many = None,
         release: Annotated[list[Id] | None, Query(max_length=2000)] = None, song: str | None = Query(None, max_length=300),
         limit: int = Query(50, ge=1, le=MAX_LIMIT), user=Depends(current_user), conn=Depends(get_conn)):
     """Pistes tirées au hasard parmi les releases qui passent les filtres (`release` : celles d'une série ; `song` :
     les versions d'un titre ; `appears` : les pistes de l'artiste dans les releases des autres)."""
-    conds, params = _release_conds(category, genre, year, grp, artist, source, decade, appears, collab, label)
+    conds, params = _release_conds(category, genre, year, grp, artist, source, decade, appears, collab, label, style=style)
     if release:
         conds.append(f"r.id IN ({','.join('?' * len(release))})")
         params += release
@@ -191,12 +194,12 @@ def list_releases(q: str = "", category: Many = None, genre: Many = None, grp: s
                   artist: str | None = None, source: Many = None, appears: str | None = None,
                   decade: Years = None, collab: str | None = Query(None, max_length=200),
                   year: Years = None, favorites: int = Query(0, ge=0, le=1),
-                  label: Many = None, sort: Sort | None = None, dir: Dir = "asc",
+                  label: Many = None, style: Many = None, sort: Sort | None = None, dir: Dir = "asc",
                   letter: str | None = Query(None, pattern="^([A-Z]|#)$"), nfo: bool = False,
                   hires: int = Query(0, ge=0, le=1), lossless: bool = False,
                   offset: int = Query(0, ge=0, le=MAX_INT), limit: int = Query(50, ge=1, le=MAX_INT),
                   user=Depends(current_user), conn=Depends(get_conn)):
-    conds, params = _release_conds(category, genre, year, grp, artist, source, decade, appears, collab, label, lossless)
+    conds, params = _release_conds(category, genre, year, grp, artist, source, decade, appears, collab, label, lossless, style)
     if letter == "#":  # tout ce qui ne commence pas par une lettre
         conds.append(f"{_INITIAL} NOT BETWEEN 'A' AND 'Z'")
     elif letter:
@@ -230,10 +233,10 @@ _FTS = {False: "r.id IN (SELECT rowid FROM releases_fts WHERE releases_fts MATCH
 
 @router.get("/api/release-summary")
 def release_summary(q: str = "", category: Many = None, genre: Many = None, source: Many = None, decade: Years = None,
-                    year: Years = None, nfo: bool = False, lossless: bool = False, conn=Depends(get_conn)):
+                    year: Years = None, nfo: bool = False, lossless: bool = False, style: Many = None, conn=Depends(get_conn)):
     """Releases d'une recherche comptées par catégorie, avec leur poids : la ligne de synthèse au-dessus des résultats.
     Mêmes filtres que la liste."""
-    conds, params = _release_conds(category, genre, year, None, None, source, decade, lossless=lossless)
+    conds, params = _release_conds(category, genre, year, None, None, source, decade, lossless=lossless, style=style)
     if match := _fts_query(q):
         conds.append(_FTS[nfo])
         params.append(match)
@@ -257,6 +260,7 @@ def filters(conn=Depends(get_conn)):
                                  key=_category_rank),
             "genres": col("SELECT DISTINCT genre FROM releases WHERE genre IS NOT NULL ORDER BY genre"),
             "sources": col("SELECT DISTINCT source FROM releases WHERE source IS NOT NULL ORDER BY source"),
+            "styles": col("SELECT DISTINCT style FROM release_styles ORDER BY style COLLATE NOCASE"),
             "years": col("SELECT DISTINCT year FROM releases WHERE year IS NOT NULL ORDER BY year DESC")}
 
 
@@ -926,6 +930,7 @@ def release_detail(rid: Id, user=Depends(current_user), conn=Depends(get_conn)):
     # crédit à plusieurs : une pastille par artiste (« Axwell, Pete Tong and David Guetta »)
     d["artists"] = artists.split(d["artist"], lambda n: conn.execute(
         "SELECT 1 FROM releases WHERE COALESCE(tag_artist, artist)=? COLLATE NOCASE LIMIT 1", (n,)).fetchone() is not None)
+    d["styles"] = [r[0] for r in conn.execute("SELECT style FROM release_styles WHERE release_id=? ORDER BY style", (rid,))]
     d["tracks"] = [_track(r) for r in conn.execute(
         f"SELECT {TRACK_COLS} FROM {TRACK_FROM} WHERE t.release_id=? ORDER BY t.disc, t.relpath",
         (user["id"], rid))]

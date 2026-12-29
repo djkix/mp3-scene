@@ -2,7 +2,8 @@
 DISCOGS_TOKEN. Une tracklist n'est gardée que si elle a autant de disques que la release a de longues pistes ; avec
 des durées, il faut en plus que leur somme tienne dans la durée de chaque piste : elle devient des chapitres. Sans
 durées, il faut que le titre Discogs corresponde au nom de la release : la liste des morceaux est affichée sans temps.
-Chaque release n'est interrogée qu'une fois ; une panne du réseau arrête le passage, repris après le scan suivant."""
+Chaque release n'est interrogée qu'une fois ; une panne du réseau arrête le passage, repris après le scan suivant.
+Ensuite, les styles Discogs de chaque release (« Tech House », « Progressive House »), lus dans les résultats de recherche."""
 import logging
 import re
 import threading
@@ -24,6 +25,9 @@ TODO = ("SELECT r.id, r.name, r.title, r.artist, r.catalog FROM releases r WHERE
         " AND EXISTS (SELECT 1 FROM tracks t WHERE t.release_id=r.id AND t.duration>=:long)"
         " AND NOT EXISTS (SELECT 1 FROM tracks t JOIN chapters c ON c.track_id=t.id WHERE t.release_id=r.id AND t.duration>=:long)"
         " ORDER BY r.id LIMIT 50")
+# toutes les releases, les plus récentes d'abord (ajoutées au dernier scan) ; lives et émissions ne sont pas sur Discogs
+STYLES_TODO = ("SELECT r.id, r.name, r.title, r.artist, r.catalog FROM releases r WHERE r.styles_done IS NULL AND r.hidden=0"
+               " AND r.category NOT LIKE '%Radio%' AND r.category NOT LIKE '%Live%' ORDER BY r.id DESC LIMIT 50")
 _lock = threading.Lock()
 
 
@@ -38,6 +42,7 @@ def _run(settings):
         conn = db.connect(settings.data_dir)
         try:
             log.info("tracklists Discogs : %d release(s) complétée(s)", fetch(conn, settings.discogs_token))
+            log.info("styles Discogs : %d release(s) complétée(s)", styles(conn, settings.discogs_token))
         finally:
             conn.close()
     except Exception:
@@ -46,8 +51,7 @@ def _run(settings):
         _lock.release()
 
 
-def fetch(conn, token, get=_json, pause=PAUSE) -> int:
-    """Interroge Discogs pour les releases en attente ; renvoie le nombre de releases qui ont reçu une tracklist."""
+def _caller(token, get, pause):
     headers = {"Authorization": f"Discogs token={token}"}
 
     def call(url):
@@ -58,6 +62,12 @@ def fetch(conn, token, get=_json, pause=PAUSE) -> int:
             if e.code == 404:
                 return {}
             raise
+    return call
+
+
+def fetch(conn, token, get=_json, pause=PAUSE) -> int:
+    """Interroge Discogs pour les releases en attente ; renvoie le nombre de releases qui ont reçu une tracklist."""
+    call = _caller(token, get, pause)
 
     done = 0
     while rows := conn.execute(TODO, {"long": LONG}).fetchall():
@@ -80,15 +90,41 @@ def fetch(conn, token, get=_json, pause=PAUSE) -> int:
     return done
 
 
-def _search(r, durations, call):
-    """Première release Discogs qui convient : numéro de catalogue d'abord, puis artiste et titre."""
+def styles(conn, token, get=_json, pause=PAUSE) -> int:
+    """Styles Discogs des releases en attente ; renvoie le nombre de releases qui en ont reçu."""
+    call, done = _caller(token, get, pause), 0
+    while rows := conn.execute(STYLES_TODO).fetchall():
+        for r in rows:
+            found = _styles(r, call)
+            conn.executemany("INSERT OR IGNORE INTO release_styles(release_id, style) VALUES (?,?)", [(r["id"], x) for x in found])
+            conn.execute("UPDATE releases SET styles_done=? WHERE id=?", (2 if found else 1, r["id"]))
+            conn.commit()
+            done += bool(found)
+    return done
+
+
+def _styles(r, call) -> list[str]:
+    """Styles du premier résultat de recherche dont le titre (sans l'artiste) correspond au nom de la release."""
+    for q in _queries(r):
+        for hit in call(SEARCH + urllib.parse.urlencode({"type": "release", "per_page": 5, **q})).get("results", [])[:3]:
+            if hit.get("style") and same_title((hit.get("title") or "").split(" - ", 1)[-1], r["name"]):
+                return [x.strip() for x in hit["style"] if x.strip()][:6]
+    return []
+
+
+def _queries(r) -> list[dict]:
+    """Recherches Discogs d'une release : numéro de catalogue d'abord, puis artiste et titre."""
     title = query(r["title"] or r["name"])
     who = (r["artist"] or "").replace("_", " ")
     if who.lower() not in ("", "va", "various", "various artists") and not title.lower().startswith(who.lower()):
         title = f"{who} {title}"
-    queries = ([{"catno": r["catalog"]}] if r["catalog"] else []) + [{"q": title}]
+    return ([{"catno": r["catalog"]}] if r["catalog"] else []) + [{"q": title}]
+
+
+def _search(r, durations, call):
+    """Première release Discogs qui convient : numéro de catalogue d'abord, puis artiste et titre."""
     seen = set()
-    for q in queries:
+    for q in _queries(r):
         for hit in call(SEARCH + urllib.parse.urlencode({"type": "release", "per_page": 5, **q})).get("results", [])[:2]:
             if hit.get("id") in seen or not hit.get("resource_url"):
                 continue

@@ -567,6 +567,8 @@ export const EN = {
   'Catégories': 'Categories',
   'Pochette': 'Cover',
   'Genres': 'Genres',
+  'Style': 'Style',
+  'Styles': 'Styles',
   'Années': 'Years',
   'Releases': 'Releases',
   'Release': 'Release',

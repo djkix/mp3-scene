@@ -89,6 +89,15 @@ def test_multi_disc_merged(conn, music):
     assert [(t["disc"], t["relpath"]) for t in conn.execute("SELECT disc, relpath FROM tracks ORDER BY disc")] == [(1, "CD1/01-a.mp3"), (2, "cd2/01-b.mp3")]
 
 
+def test_flat_multi_cd_takes_its_discs_from_the_file_numbers(conn, music):
+    mk(music, "Comp/VA-MOS_Annual-2CD-2003-GRP", ["101-va-mix.mp3", "201-va-mix.mp3", "00-x.nfo"])
+    mk(music, "Comp/VA-Long-CD-2003-GRP", ["101-a.mp3", "112-b.mp3"])  # un seul CD, ses pistes numérotées 1xx
+    mk(music, "Comp/VA-Many-CD-2003-GRP", ["099-a.mp3", "100-b.mp3", "101-c.mp3"])  # 99 pistes et plus, un seul CD
+    scan_structure(conn, music, now=1.0)
+    got = {t["relpath"]: t["disc"] for t in conn.execute("SELECT relpath, disc FROM tracks")}
+    assert got == {"101-va-mix.mp3": 1, "201-va-mix.mp3": 2, "101-a.mp3": 1, "112-b.mp3": 1, "099-a.mp3": 1, "100-b.mp3": 1, "101-c.mp3": 1}
+
+
 def test_series_subfolders_with_tracks_are_discs_whatever_their_name(conn, music):
     base = "Compilations/-=DMC Commercial=-/Dmc Commercial Collection 047"
     mk(music, f"{base}/DMC 047 - Previews (December 1986)", ["01-c.mp3"]); mk(music, f"{base}/DMC 047 - Mixes 2", ["01-b.mp3"])

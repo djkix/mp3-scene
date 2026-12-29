@@ -6,7 +6,7 @@ import { player } from '../player.js';
 import { picker } from './release.js'; // import croisé : picker n'est appelé qu'au rendu
 
 const PAGE = 50;
-const RULE_KEYS = ['category', 'genre', 'year', 'decade', 'source', 'grp', 'artist', 'label', 'lossless']; // filtres qu'une playlist intelligente retient
+const RULE_KEYS = ['category', 'genre', 'style', 'year', 'decade', 'source', 'grp', 'artist', 'label', 'lossless']; // filtres qu'une playlist intelligente retient
 const emit = (name, detail) => document.dispatchEvent(new CustomEvent(name, { detail }));
 const HEART = ['♥︎', '♥︎']; // toujours plein : la couleur dit si l'élément est en favori
 
@@ -224,7 +224,7 @@ export function select(label, all, name, values, current, onChange, text = Strin
 // Vue « derniers ajouts » (#/), « recherche » (#/search?q=, onglet Pistes avec &in=tracks) et releases épinglées
 // sur un groupe ou un artiste (params.pin = {key, value, base}, voir groups.js).
 export function render(container, params) {
-  const { q = '', category = '', genre = '', year = '', source = '', pin = null } = params;
+  const { q = '', category = '', genre = '', style = '', year = '', source = '', pin = null } = params;
   const letter = /^([A-Z]|#)$/.test(params.letter || '') ? params.letter : ''; // initiale choisie (params.letters : barre affichée)
   const bar = el('div', { class: 'filters' });
   const list = el('div');
@@ -235,7 +235,7 @@ export function render(container, params) {
   const tab = (label, on, hash) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(on),
     onclick: () => { location.hash = hash; } }, label);
   // les deux onglets de la recherche partagent les mêmes filtres, qui suivent quand on passe de l'un à l'autre
-  const kept = Object.entries({ category, genre, year, source }).filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('');
+  const kept = Object.entries({ category, genre, style, year, source }).filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('');
   const tabs = q && el('div', { class: 'tabs', role: 'tablist', 'aria-label': tr('Rechercher') },
     tab(tr('Releases'), !inTracks && !inNfo, `#/search?q=${encodeURIComponent(q)}${kept}`),
     tab(tr('Pistes'), inTracks, `#/search?q=${encodeURIComponent(q)}&in=tracks${kept}`),
@@ -253,7 +253,7 @@ export function render(container, params) {
     onchange: (e) => setFilter(name, e.target.value) });
   const tempo = inTracks && el('div', { class: 'filters bpm' }, el('span', {}, 'BPM'), bpm('bpm_min', tr('de')), bpm('bpm_max', tr('à')));
   // recherche : ce que Navidrome trouve aussi, au-dessus de la liste. Pas avec un filtre, que Navidrome ne connaît pas
-  const nd = q && !inNfo && !category && !genre && !year && !source && !hires && !lossless && !params.bpm_min && !params.bpm_max && el('div');
+  const nd = q && !inNfo && !category && !genre && !style && !year && !source && !hires && !lossless && !params.bpm_min && !params.bpm_max && el('div');
   let ndStop = null;
   if (nd) import('./navidrome.js').then((m) => { if (!dead) ndStop = m.searchBlock(nd, q); }).catch(() => {}); // facultatif
   container.replaceChildren(...(tabs ? [tabs] : []), ...(direct ? [direct] : []), ...(found ? [found] : []), bar, ...(tempo ? [tempo] : []),
@@ -269,7 +269,7 @@ export function render(container, params) {
   }).catch(() => {}); // facultatif
 
   function setFilter(name, value) {
-    const next = { q, in: inTracks ? 'tracks' : inNfo ? 'nfo' : '', category, genre, year, source, letter, hires: hires ? '1' : '', lossless: lossless ? '1' : '', bpm_min: params.bpm_min, bpm_max: params.bpm_max, ...pin?.extra, ...(name ? { [name]: value } : { category: '', genre: '', year: '', source: '', hires: '', lossless: '' }) };
+    const next = { q, in: inTracks ? 'tracks' : inNfo ? 'nfo' : '', category, genre, style, year, source, letter, hires: hires ? '1' : '', lossless: lossless ? '1' : '', bpm_min: params.bpm_min, bpm_max: params.bpm_max, ...pin?.extra, ...(name ? { [name]: value } : { category: '', genre: '', style: '', year: '', source: '', hires: '', lossless: '' }) };
     const qs = Object.entries(next).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
     location.hash = (pin ? pin.base : params.base || (q ? '#/search' : '#/')) + (qs ? '?' + qs : ''); // nouvelle entrée d'historique, pagination remise à zéro
   }
@@ -283,20 +283,22 @@ export function render(container, params) {
     // `noCategory` : la page Catégories d'Explorer a déjà ses blocs au-dessus
     bar.replaceChildren(...(params.noCategory ? [] : [multi(tr('Catégorie'), tr('Catégories'), 'category', f.categories, category, setFilter, catLabel)]),
       // sur la page d'un genre d'Explorer, le filtre Genres n'a pas lieu d'être
-      ...(pin?.key === 'genre' ? [] : [multi(tr('Genre'), tr('Genres'), 'genre', f.genres, genre, setFilter)]), yearSelect(f, year, setFilter, multi),
+      ...(pin?.key === 'genre' ? [] : [multi(tr('Genre'), tr('Genres'), 'genre', f.genres, genre, setFilter)]),
+      // styles Discogs (« Tech House »), plus fins que le genre ; pas sur l'onglet Pistes
+      ...(inTracks || !f.styles?.length ? [] : [multi(tr('Style'), tr('Styles'), 'style', f.styles, style, setFilter)]), yearSelect(f, year, setFilter, multi),
       multi(tr('Source'), tr('Sources'), 'source', f.sources, source, setFilter),
       ...(inTracks ? [] : [el('button', { type: 'button', class: 'hires-filter', 'aria-pressed': String(lossless), title: tr('Sans perte : FLAC, WAV, AIFF, WavPack ou APE'),
         onclick: () => setFilter('lossless', lossless ? '' : '1') }, 'Lossless'),
       el('button', { type: 'button', class: 'hires-filter', 'aria-pressed': String(hires), title: tr('Plus de 16 bits ou de 48 kHz'),
         onclick: () => setFilter('hires', hires ? '' : '1') }, 'Hi-Res')]),
-      ...(category || genre || year || source || hires || lossless ? [el('button', { type: 'button', class: 'reset', onclick: () => setFilter() }, tr('Réinitialiser'))] : []),
+      ...(category || genre || style || year || source || hires || lossless ? [el('button', { type: 'button', class: 'reset', onclick: () => setFilter() }, tr('Réinitialiser'))] : []),
       // favoris : une playlist intelligente ne retient pas ce filtre, elle ne serait pas ce qui est affiché
       ...(q || pin?.key === 'favorites' || !Object.values(filters).some((v) => v.length) ? [] : [smart]), ...(sel ? [sel.button] : []));
   }).catch(() => {});
   // chaque filtre peut porter plusieurs valeurs : paramètre répété dans la requête (genre=House&genre=Techno)
   const many = (v) => (v ? v.split('|') : []);
   const years = many(year);
-  const filters = { category: many(category), genre: many(genre), year: years.filter((y) => !/s$/.test(y)),
+  const filters = { category: many(category), genre: many(genre), style: inTracks ? [] : many(style), year: years.filter((y) => !/s$/.test(y)),
     decade: years.filter((y) => /s$/.test(y)).map((y) => parseInt(y, 10)), source: many(source), letter: many(letter), lossless: lossless ? ['1'] : [], ...(pin && { [pin.key]: [].concat(pin.value) }) };
   const toQuery = (extra = {}) => {
     const p = new URLSearchParams();
@@ -324,7 +326,7 @@ export function render(container, params) {
     } catch (err) { player.flash(err.message); }
   } }, tr('Playlist auto'));
   const fresh = el('p', { class: 'status', role: 'status', hidden: true });
-  if (!q && !pin && !category && !genre && !year && !source && since()) {
+  if (!q && !pin && !category && !genre && !style && !year && !source && since()) {
     container.insertBefore(fresh, list);
     api(`/new-count?since=${since()}`).then(({ count }) => {
       if (dead || !count) return;
@@ -346,7 +348,7 @@ export function render(container, params) {
   }, { empty: params.empty || tr('Aucun résultat'), // un artiste : ses albums d'abord, puis ses singles, ses compilations et ses lives, chaque groupe par nom
     // page d'un artiste, d'un label, d'un groupe, d'un genre, recherche : albums d'abord, puis singles, compilations,
     // live, chaque groupe par nom ; derniers ajouts par date d'ajout
-    sort: q || pin ? ['kind', 'asc'] : category || genre || year || source || hires || lossless ? ['name', 'asc'] : ['added', 'desc'],
+    sort: q || pin ? ['kind', 'asc'] : category || genre || style || year || source || hires || lossless ? ['name', 'asc'] : ['added', 'desc'],
     pick: sel?.pick, onPick: sel?.onPick,
     // nombre de releases de l'artiste par catégorie, pour ses intertitres (les filtres Catégorie et Source n'y sont
     // pas : sans nombre plutôt qu'un nombre faux)

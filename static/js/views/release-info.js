@@ -20,6 +20,8 @@ export function infoRows(rel, el) {
     // série : ajoutée une fois ses volumes connus (deux au moins), elle mène à la page de la série
     [t('Série'), rel.series_name, (v) => `#/series/${enc(v)}`, 'cls', 'series'],
     [t('Genre'), rel.genre, (v) => `#/genres/${enc(v)}`, 'cls'],
+    // styles Discogs : une pastille par style, vers les releases de ce style
+    [t('Styles'), rel.styles?.length ? rel.styles : null, (v) => `#/?style=${enc(v)}`, 'cls', 'styles'],
     [t('Taille'), rel.size == null ? null : fmtSize(rel.size), null, 'num'],
     [t('Durée'), rel.duration == null ? null : fmtDuration(rel.duration), null, 'num'],
     // Lossless : format sans perte ; Hi-Res : au-delà de la qualité CD (plus de 16 bits ou de 48 kHz)
@@ -39,6 +41,7 @@ export function infoRows(rel, el) {
       // crédit à plusieurs (« Axwell, Pete Tong and David Guetta ») : une pastille par artiste
       const many = k === t('Artiste') && rel.artists?.length > 1
         && rel.artists.map((a) => el('a', { class: 'pill pill-cls', href: href(a) }, artistLabel(a)));
+      if (extra === 'styles') return [el('dt', {}, k), el('dd', {}, ...v.map((x) => el('a', { class: 'pill pill-cls', href: href(x) }, x)))];
       return [el('dt', {}, k), el('dd', {}, ...(many || (extra === 'series'
         ? [step(rel.series_prev, '‹', 'Volume {0}'), pill, step(rel.series_next, '›', 'Volume {0}')].filter(Boolean) : [pill])))];
     });

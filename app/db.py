@@ -154,7 +154,8 @@ def init(data_dir: Path) -> None:
                                  ("play_errors", "ignored", "INTEGER NOT NULL DEFAULT 0"),  # 1.85.31
                                  ("tracks", "comment_read", "INTEGER"),  # NULL : commentaire des tags pas lu (1.85.39)
                                  ("releases", "tracklist_url", "TEXT"),  # page 1001Tracklists choisie (1.85.39)
-                                 ("releases", "discogs_done", "INTEGER")):  # NULL : pas encore cherchée sur Discogs (1.85.40)
+                                 ("releases", "discogs_done", "INTEGER"),  # NULL : pas encore cherchée sur Discogs (1.85.40)
+                                 ("releases", "styles_done", "INTEGER")):  # NULL : styles Discogs pas encore cherchés (1.85.43)
             if col not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
         # 1.85.30 : Hi-Res selon la résolution seule, le FLAC et le WAV marqués Lossless (calculés une fois ici,
@@ -163,6 +164,18 @@ def init(data_dir: Path) -> None:
             conn.execute("ALTER TABLE scan_state ADD COLUMN lossless_split INTEGER")
             conn.execute("UPDATE releases SET hires=(" + HIRES_SQL.format("releases.id") + "), lossless=("
                          + LOSSLESS_SQL.format("releases.id") + ")")
+        # 1.85.43 : multi-CD aux pistes dans un seul dossier (« 101-… », « 201-… ») : disques lus dans le nom des fichiers
+        if "flat_discs" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
+            conn.execute("ALTER TABLE scan_state ADD COLUMN flat_discs INTEGER")
+            rows = conn.execute("SELECT release_id, id, relpath FROM tracks WHERE release_id IN"
+                                " (SELECT release_id FROM tracks GROUP BY release_id HAVING max(disc)=1 AND count(*)>1)"
+                                " AND instr(relpath, '/')=0 ORDER BY release_id").fetchall()
+            by = {}
+            for r in rows:
+                by.setdefault(r[0], []).append(r)
+            for ts in by.values():
+                if discs := flat_discs([t[2] for t in ts]):
+                    conn.executemany("UPDATE tracks SET disc=? WHERE id=?", [(d, t[1]) for d, t in zip(discs, ts)])
         # 1.85.40 : la tracklist d'un NFO n'était lue qu'à sa première indexation ; celles des releases à longues pistes
         # encore sans chapitres sont relues une fois avec l'analyseur actuel (durées en fin de ligne, en-têtes « CD1 »…)
         if "nfo_rechapter" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
@@ -463,6 +476,18 @@ _DATED_DIR = re.compile(r"^[12]\d{3}[ _]-[ _]")
 _MULTI_CD = re.compile(r"(?i)(?:^|[-_ (\[])\d+ ?x? ?CD(?:$|[-_ )\]])")
 _DISC_NO = re.compile(r"(?i)(?<![a-z])(?:cd|disc|disk)[ _\-.]*(\d{1,2})(?!\d)|[ _](\d{1,2})$")
 _WORDS = lambda s: set(re.findall(r"[a-z0-9]{2,}", s.lower()))  # sans les lettres seules (« M.O.S »)
+
+
+_FLAT_DISC = re.compile(r"^([1-9])\d\d(?!\d)")
+
+
+def flat_discs(names: list[str]) -> list[int] | None:
+    """Disques d'une release multi-CD aux pistes toutes dans un même dossier, lus dans leur numéro (« 101-… », « 201-… ») ;
+    None si un nom n'a pas ce numéro ou s'il n'y a qu'un disque (une piste « 112 » d'un seul CD reste au disque 1)."""
+    m = [_FLAT_DISC.match(n.rpartition("/")[2]) for n in names]
+    if not m or not all(m) or len({x[1] for x in m}) < 2:
+        return None
+    return [int(x[1]) for x in m]
 
 
 def series_release(path: str) -> bool:

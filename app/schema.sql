@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS chapters(
 CREATE TABLE IF NOT EXISTS tracklists(
   track_id INTEGER NOT NULL REFERENCES tracks ON DELETE CASCADE, pos INTEGER NOT NULL,
   artist TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', PRIMARY KEY(track_id, pos));
+-- styles Discogs d'une release (« Tech House », « Progressive House »), plus fins que son genre
+CREATE TABLE IF NOT EXISTS release_styles(
+  release_id INTEGER NOT NULL REFERENCES releases ON DELETE CASCADE, style TEXT NOT NULL, PRIMARY KEY(release_id, style)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_release_styles_style ON release_styles(style);
 -- pistes que le lecteur n'a pas pu lire (code de MediaError) : contrôle qualité, jusqu'à une écoute réussie ;
 -- un fichier remplacé est une nouvelle piste, la ligne part avec l'ancienne
 CREATE TABLE IF NOT EXISTS play_errors(

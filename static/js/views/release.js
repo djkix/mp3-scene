@@ -79,7 +79,11 @@ export function render(container, params) {
           text.focus();
         };
         const head = names ? t('Tracklist') : t('Chapitres');
-        return [el('h2', { class: 'nfo-h' }, rel.tracks.length > 1 ? `${head} · ${tk.title || tk.filename}` : head,
+        // plusieurs CD : « CD 2 », et le titre de la piste seulement si ce CD en a plusieurs
+        const multi = rel.tracks.some((x) => x.disc !== rel.tracks[0].disc);
+        const label = [head, multi ? `CD ${tk.disc}` : null,
+          rel.tracks.filter((x) => !multi || x.disc === tk.disc).length > 1 ? tk.title || tk.filename : null].filter(Boolean).join(' · ');
+        return [el('h2', { class: 'nfo-h' }, label,
           edit ? el('button', { type: 'button', class: 'chip keep', onclick: paste }, parts || names ? t('Modifier la tracklist') : t('Coller une tracklist')) : null),
         list];
       }));
