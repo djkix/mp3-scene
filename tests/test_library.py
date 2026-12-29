@@ -2165,20 +2165,28 @@ TX: 08/08/2015
 
 MK - Bring Me To Life (Area 10 Club Mix) [Big On Blue]
 Michael Bibi - Wave Rider [MadTech]
+[unknown] - ID [White Label]
 1. Tumba - Flux Mode
-www.site.org
+
+NEXT EPISODE: Master Series #04 - Jose Padilla
 """, encoding="utf-8")
     text = nfo.read(tmp_path, tmp_path, 10000, every=True)
     assert text.startswith("If you") and "Wave Rider" in text  # .nfo d'abord, puis le .txt
     assert nfo.read(tmp_path, tmp_path, 10000).startswith("If you")  # fiche : le .nfo seul, comme avant
     assert nfo.plain_names(text) == [{"artist": "MK", "title": "Bring Me To Life (Area 10 Club Mix)"},
-                                     {"artist": "Michael Bibi", "title": "Wave Rider"}, {"artist": "Tumba", "title": "Flux Mode"}]
+                                     {"artist": "Michael Bibi", "title": "Wave Rider"}, {"artist": "[unknown]", "title": "ID"},
+                                     {"artist": "Tumba", "title": "Flux Mode"}]
     assert nfo.plain_names("A - B\nC - D") == []  # sans en-tête « Tracklist » : rien
     conn = db.connect(settings.data_dir)
     rid = conn.execute("INSERT INTO releases(path, name, parent, category, mtime, added_at, size, track_count, has_nfo)"
                        " VALUES ('em', 'em', '', 'Live', 0, 0, 1, 1, 1)").lastrowid
     tid = conn.execute("INSERT INTO tracks(release_id, relpath, disc, size, duration) VALUES (?, 'mix.mp3', 1, 1, 7187)", (rid,)).lastrowid
-    scanner._nfo_list(conn, rid, text)
-    scanner._nfo_list(conn, rid, text)  # déjà une liste : rien de plus
+    conn.execute("INSERT INTO tracklists(track_id, pos, artist, title) VALUES (?, 0, 'MK', 'Bring Me To Life (Area 10 Club Mix)')", (tid,))
+    scanner._nfo_list(conn, rid, text)  # liste tronquée : prolongée
+    scanner._nfo_list(conn, rid, text)  # déjà la même liste : rien de plus
     assert [r[0] for r in conn.execute("SELECT title FROM tracklists WHERE track_id=? ORDER BY pos", (tid,))] == \
-        ["Bring Me To Life (Area 10 Club Mix)", "Wave Rider", "Flux Mode"]
+        ["Bring Me To Life (Area 10 Club Mix)", "Wave Rider", "ID", "Flux Mode"]
+    conn.execute("DELETE FROM tracklists WHERE track_id=?", (tid,))
+    conn.execute("INSERT INTO tracklists(track_id, pos, artist, title) VALUES (?, 0, 'X', 'Discogs')", (tid,))
+    scanner._nfo_list(conn, rid, text)  # liste d'une autre source : gardée
+    assert [r[0] for r in conn.execute("SELECT title FROM tracklists WHERE track_id=?", (tid,))] == ["Discogs"]

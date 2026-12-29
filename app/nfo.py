@@ -263,12 +263,12 @@ def track_names(text: str) -> list[dict]:
     return out
 
 
-_PLAIN = re.compile(r"^\s*(?:\d{1,3}\s*[.)\-]\s+)?(\w.*?\S)\s+[-\u2013]\s+(.+?)(?:\s+\[[^\[\]]*\])?\s*$")
+_PLAIN = re.compile(r"^\s*(?:\d{1,3}\s*[.)\-]\s+)?([\w\[].*?\S)\s+[-\u2013]\s+(.+?)(?:\s+\[[^\[\]]*\])?\s*$")
 
 
 def plain_names(text: str) -> list[dict]:
     """Tracklist sans temps d'un .txt de mix, sous un en-tête « Tracklist » : une ligne « Artiste - Titre [Label] » par
-    morceau, le label retiré. S'arrête à la première autre ligne ; vide s'il y a moins de deux morceaux."""
+    morceau, le label retiré. S'arrête à la première ligne vide ou autre ; vide s'il y a moins de deux morceaux."""
     out, on = [], False
     for line in text.splitlines():
         if not on:
@@ -278,6 +278,6 @@ def plain_names(text: str) -> list[dict]:
         # pas de temps ni de cadre d'art ASCII : ceux-là sont des NFO d'albums, lus par tracklist()
         if m and not re.search(r"\d:\d\d|http|www\.|[\u2500-\u259f]", line):
             out.append({"artist": m[1].strip()[:200], "title": m[2].strip()[:300]})
-        elif out and line.strip():
+        elif out:  # ligne vide ou autre ligne : fin de la tracklist (« NEXT EPISODE: … » plus bas)
             break
     return out if len(out) >= 2 else []

@@ -183,6 +183,11 @@ def init(data_dir: Path) -> None:
             conn.execute("UPDATE releases SET nfo_indexed=2 WHERE has_nfo=1 AND nfo_indexed=3"
                          " AND EXISTS (SELECT 1 FROM tracks t WHERE t.release_id=releases.id AND t.duration>=600)"
                          " AND NOT EXISTS (SELECT 1 FROM tracks t JOIN chapters c ON c.track_id=t.id WHERE t.release_id=releases.id)")
+        # 1.85.46 : une tracklist de .txt s'arrêtait à « [unknown] - ID » ; les mixes qui ont une liste sont relus une fois
+        if "nfo_plain2" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:
+            conn.execute("ALTER TABLE scan_state ADD COLUMN nfo_plain2 INTEGER")
+            conn.execute("UPDATE releases SET nfo_indexed=2 WHERE has_nfo=1 AND nfo_indexed=3"
+                         " AND EXISTS (SELECT 1 FROM tracks t JOIN tracklists l ON l.track_id=t.id WHERE t.release_id=releases.id)")
         # 1.85.45 : tous les .nfo et .txt du dossier sont lus, et les tracklists sans temps des .txt de mixes gardées
         # en liste : les releases à un long mix encore sans chapitres ni liste sont relues une fois
         if "nfo_plain" not in {r[1] for r in conn.execute("PRAGMA table_info(scan_state)")}:

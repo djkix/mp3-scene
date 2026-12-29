@@ -4,6 +4,16 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.46](https://github.com/djkix/mp3-scene/compare/v1.85.45...v1.85.46) (2026-12-29)
+
+### Résumé
+
+**Tracklists des fichiers texte lues jusqu'au bout**
+
+- Une ligne qui commence par un crochet (« [unknown] - ID ») ne coupe plus la tracklist d'un .txt de mix.
+- La tracklist s'arrête à la première ligne vide : « NEXT EPISODE: … » n'est plus pris pour un morceau.
+- Les mixes qui ont une liste sont relus une fois ; une liste n'est remplacée que si la nouvelle la prolonge.
+
 ## [1.85.45](https://github.com/djkix/mp3-scene/compare/v1.85.44...v1.85.45) (2026-12-29)
 
 ### Résumé

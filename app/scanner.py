@@ -611,11 +611,17 @@ def _nfo_list(conn, rid, text):
     """Tracklist sans temps d'un .txt de mix (« Artiste - Titre [Label] ») : affichée en liste sur la fiche, quand la
     release n'a qu'un long mix, encore sans chapitres ni liste."""
     tracks = conn.execute("SELECT id FROM tracks WHERE release_id=? AND duration>=1200", (rid,)).fetchall()
-    if len(tracks) != 1 or conn.execute("SELECT 1 FROM chapters WHERE track_id=:t UNION ALL SELECT 1 FROM tracklists"
-                                        " WHERE track_id=:t LIMIT 1", {"t": tracks[0]["id"]}).fetchone():
+    if len(tracks) != 1 or conn.execute("SELECT 1 FROM chapters WHERE track_id=?", (tracks[0]["id"],)).fetchone():
         return
+    have = [r[0] for r in conn.execute("SELECT title FROM tracklists WHERE track_id=? ORDER BY pos", (tracks[0]["id"],))]
+    names = nfo.plain_names(text)
+    # une liste déjà là n'est remplacée que si celle-ci la prolonge (lue tronquée avant la 1.85.46) ; celles de
+    # Discogs ou collées restent
+    if not names or have and (len(names) <= len(have) or [n["title"] for n in names[:len(have)]] != have):
+        return
+    conn.execute("DELETE FROM tracklists WHERE track_id=?", (tracks[0]["id"],))
     conn.executemany("INSERT INTO tracklists(track_id, pos, artist, title) VALUES (?,?,?,?)",
-                     [(tracks[0]["id"], i, n["artist"], n["title"]) for i, n in enumerate(nfo.plain_names(text))])
+                     [(tracks[0]["id"], i, n["artist"], n["title"]) for i, n in enumerate(names)])
 
 
 def _nfo_titles(conn, rid, text):
