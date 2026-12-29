@@ -2153,3 +2153,32 @@ def test_discogs_retries_a_slow_request_before_giving_up():
         raise AssertionError("devait abandonner")
     except TimeoutError:
         pass
+
+
+def test_mix_txt_tracklist_without_times_is_kept_as_a_list(app, settings, tmp_path):
+    from app import nfo, scanner
+    (tmp_path / "www.site.org.nfo").write_bytes(b"If you didn't download this file direct from http://www.site.org/")
+    (tmp_path / "Essential Mix.txt").write_text("""Essential Mix #1124 - MK & Steve Angello
+TX: 08/08/2015
+
+- TRACKLIST -
+
+MK - Bring Me To Life (Area 10 Club Mix) [Big On Blue]
+Michael Bibi - Wave Rider [MadTech]
+1. Tumba - Flux Mode
+www.site.org
+""", encoding="utf-8")
+    text = nfo.read(tmp_path, tmp_path, 10000, every=True)
+    assert text.startswith("If you") and "Wave Rider" in text  # .nfo d'abord, puis le .txt
+    assert nfo.read(tmp_path, tmp_path, 10000).startswith("If you")  # fiche : le .nfo seul, comme avant
+    assert nfo.plain_names(text) == [{"artist": "MK", "title": "Bring Me To Life (Area 10 Club Mix)"},
+                                     {"artist": "Michael Bibi", "title": "Wave Rider"}, {"artist": "Tumba", "title": "Flux Mode"}]
+    assert nfo.plain_names("A - B\nC - D") == []  # sans en-tête « Tracklist » : rien
+    conn = db.connect(settings.data_dir)
+    rid = conn.execute("INSERT INTO releases(path, name, parent, category, mtime, added_at, size, track_count, has_nfo)"
+                       " VALUES ('em', 'em', '', 'Live', 0, 0, 1, 1, 1)").lastrowid
+    tid = conn.execute("INSERT INTO tracks(release_id, relpath, disc, size, duration) VALUES (?, 'mix.mp3', 1, 1, 7187)", (rid,)).lastrowid
+    scanner._nfo_list(conn, rid, text)
+    scanner._nfo_list(conn, rid, text)  # déjà une liste : rien de plus
+    assert [r[0] for r in conn.execute("SELECT title FROM tracklists WHERE track_id=? ORDER BY pos", (tid,))] == \
+        ["Bring Me To Life (Area 10 Club Mix)", "Wave Rider", "Flux Mode"]

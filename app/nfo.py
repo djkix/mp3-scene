@@ -9,22 +9,27 @@ from app import security
 SUFFIXES = (".nfo", ".txt")
 
 
-def read(folder, root, limit: int, stem: str | None = None) -> str | None:
+def read(folder, root, limit: int, stem: str | None = None, every: bool = False) -> str | None:
     """Texte du NFO du dossier : le premier .nfo, sinon le premier .txt (les mixes en ont souvent un à la place, avec
     la tracklist). None sans l'un ni l'autre. Un .nfo est en page de code 437 (art ASCII) ; un .txt en UTF-8, sinon
     en Windows-1252. Lève OSError si le fichier est illisible ; liens symboliques ignorés.
     `stem` : nom (sans extension) d'un set d'un dossier aux sets en vrac ; seul le fichier qui porte ce nom lui revient,
-    ou le seul NFO du dossier s'il n'y en a qu'un."""
+    ou le seul NFO du dossier s'il n'y en a qu'un. `every` : le texte de tous, .nfo d'abord (un .nfo de site de
+    partage à côté du .txt qui porte la tracklist)."""
     names = security.regular_names(Path(folder), SUFFIXES)
     if stem is not None:
         own = [n for n in names if n.rsplit(".", 1)[0].casefold() == stem.casefold()]
         names = own or (names if len(names) == 1 else [])
-    name = next((n for n in names if n.lower().endswith(".nfo")), names[0] if names else None)
-    if name is None:
+    names = sorted(names, key=lambda n: not n.lower().endswith(".nfo"))
+    if not names:
         return None
-    with security.open_regular(Path(folder, name), root) as fh:  # lecture seule
+    return "\n".join(_text(Path(folder, n), root, limit) for n in (names if every else names[:1]))
+
+
+def _text(path, root, limit) -> str:
+    with security.open_regular(path, root) as fh:  # lecture seule
         data = fh.read(limit)
-    if name.lower().endswith(".nfo"):
+    if path.name.lower().endswith(".nfo"):
         return data.decode("cp437")
     try:
         return data.decode("utf-8-sig")
@@ -256,3 +261,23 @@ def track_names(text: str) -> list[dict]:
         elif out and line.strip().startswith("("):
             out[-1]["title"] = (out[-1]["title"] + " " + line.strip())[:300]
     return out
+
+
+_PLAIN = re.compile(r"^\s*(?:\d{1,3}\s*[.)\-]\s+)?(\w.*?\S)\s+[-\u2013]\s+(.+?)(?:\s+\[[^\[\]]*\])?\s*$")
+
+
+def plain_names(text: str) -> list[dict]:
+    """Tracklist sans temps d'un .txt de mix, sous un en-tête « Tracklist » : une ligne « Artiste - Titre [Label] » par
+    morceau, le label retiré. S'arrête à la première autre ligne ; vide s'il y a moins de deux morceaux."""
+    out, on = [], False
+    for line in text.splitlines():
+        if not on:
+            on = "tracklist" in line.lower()
+            continue
+        m = _PLAIN.match(line)
+        # pas de temps ni de cadre d'art ASCII : ceux-là sont des NFO d'albums, lus par tracklist()
+        if m and not re.search(r"\d:\d\d|http|www\.|[\u2500-\u259f]", line):
+            out.append({"artist": m[1].strip()[:200], "title": m[2].strip()[:300]})
+        elif out and line.strip():
+            break
+    return out if len(out) >= 2 else []

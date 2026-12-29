@@ -4,6 +4,16 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.45](https://github.com/djkix/mp3-scene/compare/v1.85.44...v1.85.45) (2026-12-29)
+
+### Résumé
+
+**Tracklists des fichiers texte des mixes**
+
+- Le scan lit tous les .nfo et .txt d'un dossier, et plus seulement le premier .nfo : le .txt d'un Essential Mix posé à côté d'un .nfo de site de partage est maintenant pris en compte.
+- Une tracklist sans temps (« Artiste - Titre [Label] » sous un en-tête « Tracklist ») s'affiche en liste numérotée sur la fiche, sans le label.
+- Les releases à un seul long mix encore sans chapitres ni liste sont relues une fois à la mise à jour.
+
 ## [1.85.44](https://github.com/djkix/mp3-scene/compare/v1.85.43...v1.85.44) (2026-12-29)
 
 ### Résumé

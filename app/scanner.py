@@ -607,6 +607,17 @@ def _nfo_chapters(conn, rid, text):
     conn.executemany("INSERT INTO chapters(track_id, pos, start, artist, title) VALUES (?,?,?,?,?)", rows)
 
 
+def _nfo_list(conn, rid, text):
+    """Tracklist sans temps d'un .txt de mix (« Artiste - Titre [Label] ») : affichée en liste sur la fiche, quand la
+    release n'a qu'un long mix, encore sans chapitres ni liste."""
+    tracks = conn.execute("SELECT id FROM tracks WHERE release_id=? AND duration>=1200", (rid,)).fetchall()
+    if len(tracks) != 1 or conn.execute("SELECT 1 FROM chapters WHERE track_id=:t UNION ALL SELECT 1 FROM tracklists"
+                                        " WHERE track_id=:t LIMIT 1", {"t": tracks[0]["id"]}).fetchone():
+        return
+    conn.executemany("INSERT INTO tracklists(track_id, pos, artist, title) VALUES (?,?,?,?)",
+                     [(tracks[0]["id"], i, n["artist"], n["title"]) for i, n in enumerate(nfo.plain_names(text))])
+
+
 def _nfo_titles(conn, rid, text):
     """Titre et artiste des pistes sans tags, lus dans la tracklist du NFO : seulement si toutes les pistes de la release
     en manquent et que la tracklist en compte exactement autant (sinon l'appariement serait au hasard)."""
@@ -635,13 +646,14 @@ def _scan_nfo_text(conn, root, should_stop):
         for r in rows:
             try:
                 roots = security.as_roots(root)
-                done.append((r["id"], nfo.read(roots.path(r["path"]), roots.base(r["path"]), 200 * 1024, _stem(r["path"])) or ""))
+                done.append((r["id"], nfo.read(roots.path(r["path"]), roots.base(r["path"]), 200 * 1024, _stem(r["path"]), every=True) or ""))
             except OSError as e:
                 log.warning("NFO illisible, indexé au prochain scan : %s (%s)", r["path"], e)
         for rid, text in done:
             conn.execute("DELETE FROM nfo_fts WHERE rowid=?", (rid,))
             conn.execute("INSERT INTO nfo_fts(rowid, text) VALUES (?, ?)", (rid, text))
             _nfo_chapters(conn, rid, text)
+            _nfo_list(conn, rid, text)
             _nfo_titles(conn, rid, text)
         # 3 : texte indexé, chapitres et titres lus (2 : sans les titres, avant la 1.69.0 ; 1 : texte seul)
         conn.executemany("UPDATE releases SET nfo_indexed=3 WHERE id=?", [(rid,) for rid, _ in done])
