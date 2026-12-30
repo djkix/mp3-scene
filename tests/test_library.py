@@ -47,6 +47,8 @@ def test_search_tracks(user_client, library):
     find = lambda q: [t["title"] for t in user_client.get("/api/tracks", params={"q": q}).json()["items"]]
     assert find("ibanez") == ["Ibanez", "Ibanez Dub"] and find("trak dub") == ["Ibanez Dub"] and find("glu") == ["Glue"]
     assert find("") == [] and find("%") == [] and find("_") == [] and find("zzz") == []
+    # mot du nom de la release seulement (le DJ d'un mix), seul ou avec un mot des tags
+    assert find("big_mix") == find("big mix") == ["One", "Two"] and find("big two") == ["Two"]
 
 
 def test_playlists(user_client, admin_client, library):

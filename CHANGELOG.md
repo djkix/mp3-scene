@@ -4,6 +4,15 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.49](https://github.com/djkix/mp3-scene/compare/v1.85.48...v1.85.49) (2026-12-30)
+
+### Résumé
+
+**La recherche de pistes lit aussi le nom des releases**
+
+- Chaque mot cherché peut figurer dans les tags de la piste ou dans le nom de sa release : « madse » trouve le mix de Fresh House Music Vol.15, dont le DJ n'est que dans le nom du dossier.
+- Le nom des releases est cherché une fois dans la liste des releases, pas sur chaque piste.
+
 ## [1.85.48](https://github.com/djkix/mp3-scene/compare/v1.85.47...v1.85.48) (2026-12-30)
 
 ### Résumé

@@ -474,7 +474,8 @@ def search_tracks(q: str = Query("", max_length=200), category: Many = None, gen
                   offset: int = Query(0, ge=0, le=MAX_INT), summary: bool = False,
                   bpm_min: float | None = Query(None, ge=0, le=999), bpm_max: float | None = Query(None, ge=0, le=999),
                   limit: int = Query(50, ge=1, le=MAX_INT), user=Depends(current_user), conn=Depends(get_conn)):
-    """Recherche dans les tags : chaque mot doit figurer dans le titre ou l'artiste de la piste. Les filtres sont
+    """Recherche dans les tags : chaque mot doit figurer dans le titre ou l'artiste de la piste, ou dans le nom de sa
+    release (le DJ d'un mix n'est souvent que là : « VA-Fresh_House_Music_Vol.15_(Mixed_By_Madse) »). Les filtres sont
     ceux des listes de releases, appliqués à la release de la piste. `summary` : au lieu des pistes, leur nombre
     et leur poids par catégorie (la ligne de synthèse de l'onglet Pistes)."""
     words = [w for w in _WORDS.split(unicodedata.normalize("NFC", q)) if w][:8]
@@ -484,9 +485,11 @@ def search_tracks(q: str = Query("", max_length=200), category: Many = None, gen
     # un titre ou un artiste de 30 caractères est peut-être coupé (ID3v1) : sa suite est dans le nom du fichier
     parts, params = [], []
     for w in words:
-        (tags, a), (name, b) = _contains(w, "t.title", "t.artist"), _contains(w, "t.relpath")
-        parts.append(f"({tags} OR ((length(t.title)=30 OR length(t.artist)=30) AND {name}))")
-        params += a + b
+        (tags, a), (name, b), (rel, c) = _contains(w, "t.title", "t.artist"), _contains(w, "t.relpath"), _contains(w, "name")
+        # nom de release cherché une fois dans les releases (sous-requête), pas sur chaque piste : deux fois plus rapide
+        parts.append(f"({tags} OR ((length(t.title)=30 OR length(t.artist)=30) AND {name})"
+                     f" OR t.release_id IN (SELECT id FROM releases WHERE {rel}))")
+        params += a + b + c
     conds = " AND ".join(parts)
     # ou un chapitre d'un long mix (fichier .cue) dont l'artiste et le titre contiennent tous les mots
     chap = [_contains(w, "c.title", "c.artist") for w in words]
