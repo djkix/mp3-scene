@@ -4,6 +4,15 @@ Toutes les modifications notables de Mp3 Scene sont consignées ici, la plus ré
 Le projet suit le [versionnage sémantique](https://semver.org/lang/fr/). Ce journal est repris dans le
 [README](README.md#historique-des-versions).
 
+## [1.85.48](https://github.com/djkix/mp3-scene/compare/v1.85.47...v1.85.48) (2026-12-30)
+
+### Résumé
+
+**La recherche s'ouvre sur les pistes**
+
+- L'onglet Pistes est le premier et celui par défaut ; Releases passe en deuxième (adresse avec « &in=releases »), NFO reste troisième.
+- La barre de recherche indique « Rechercher une piste ou une release… ».
+
 ## [1.85.47](https://github.com/djkix/mp3-scene/compare/v1.85.46...v1.85.47) (2026-12-29)
 
 ### Résumé

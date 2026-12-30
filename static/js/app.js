@@ -52,7 +52,7 @@ const $ = (id) => document.getElementById(id);
 // index.html reste en français ; on traduit au démarrage.
 document.documentElement.lang = lang;
 if (lang !== 'fr') {
-  $('search').placeholder = t('Rechercher une release…');
+  $('search').placeholder = t('Rechercher une piste ou une release…');
   $('search').setAttribute('aria-label', t('Rechercher'));
   $('nav').setAttribute('aria-label', t('Navigation principale'));
   $('nav').querySelectorAll('a').forEach((a) => { a.textContent = t(a.textContent); });
@@ -142,7 +142,7 @@ $('search').addEventListener('input', (e) => {
   timer = setTimeout(() => {
     const q = e.target.value.trim();
     const on = parseHash()?.params.in;
-    const tracks = on === 'tracks' || on === 'nfo' ? '&in=' + on : ''; // on reste sur l'onglet Pistes ou NFO
+    const tracks = on === 'releases' || on === 'nfo' ? '&in=' + on : ''; // on reste sur l'onglet Releases ou NFO (Pistes par défaut)
     location.replace(q ? '#/search?q=' + encodeURIComponent(q) + tracks : '#/'); // remplace l'entrée : pas d'historique à chaque frappe
   }, 250);
 });

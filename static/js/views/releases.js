@@ -221,15 +221,15 @@ export function select(label, all, name, values, current, onChange, text = Strin
   return sel;
 }
 
-// Vue « derniers ajouts » (#/), « recherche » (#/search?q=, onglet Pistes avec &in=tracks) et releases épinglées
+// Vue « derniers ajouts » (#/), « recherche » (#/search?q=, onglet Pistes par défaut, Releases avec &in=releases) et releases épinglées
 // sur un groupe ou un artiste (params.pin = {key, value, base}, voir groups.js).
 export function render(container, params) {
   const { q = '', category = '', genre = '', style = '', year = '', source = '', pin = null } = params;
   const letter = /^([A-Z]|#)$/.test(params.letter || '') ? params.letter : ''; // initiale choisie (params.letters : barre affichée)
   const bar = el('div', { class: 'filters' });
   const list = el('div');
-  const inTracks = q && params.in === 'tracks';
-  const inNfo = q && params.in === 'nfo'; // recherche dans le texte des NFO plutôt que dans le nom des releases
+  const inNfo = q && params.in === 'nfo';
+  const inTracks = q && !inNfo && params.in !== 'releases'; // la recherche s'ouvre sur les pistes // recherche dans le texte des NFO plutôt que dans le nom des releases
   const hires = !inTracks && params.hires === '1'; // releases Hi-Res seules (pas sur l'onglet Pistes)
   const lossless = !inTracks && params.lossless === '1'; // releases sans perte seules
   const tab = (label, on, hash) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(on),
@@ -237,8 +237,8 @@ export function render(container, params) {
   // les deux onglets de la recherche partagent les mêmes filtres, qui suivent quand on passe de l'un à l'autre
   const kept = Object.entries({ category, genre, style, year, source }).filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('');
   const tabs = q && el('div', { class: 'tabs', role: 'tablist', 'aria-label': tr('Rechercher') },
-    tab(tr('Releases'), !inTracks && !inNfo, `#/search?q=${encodeURIComponent(q)}${kept}`),
-    tab(tr('Pistes'), inTracks, `#/search?q=${encodeURIComponent(q)}&in=tracks${kept}`),
+    tab(tr('Pistes'), inTracks, `#/search?q=${encodeURIComponent(q)}${kept}`),
+    tab(tr('Releases'), !inTracks && !inNfo, `#/search?q=${encodeURIComponent(q)}&in=releases${kept}`),
     tab('NFO', inNfo, `#/search?q=${encodeURIComponent(q)}&in=nfo${kept}`));
   // initiales, comme sur les listes d'artistes : « # » réunit ce qui ne commence pas par une lettre
   const letters = params.letters && el('div', { class: 'letters', role: 'group', 'aria-label': tr('Initiale') },
@@ -265,11 +265,11 @@ export function render(container, params) {
     direct.replaceChildren(...group(tr('Artistes'), 'artists', s.artists), ...group(tr('Labels'), 'labels', s.labels), ...group(tr('Séries'), 'series', s.series));
     // rien de ce nom : le plus proche, faute de frappe comprise ; le lien relance la recherche dans le même onglet
     if (s.didyoumean) direct.replaceChildren(el('span', { class: 'muted' }, tr('Vouliez-vous dire') + ' '),
-      el('a', { href: `#/search?q=${encodeURIComponent(s.didyoumean)}${inTracks ? '&in=tracks' : inNfo ? '&in=nfo' : ''}` }, s.didyoumean), tr(' ?'));
+      el('a', { href: `#/search?q=${encodeURIComponent(s.didyoumean)}${inTracks ? '' : inNfo ? '&in=nfo' : '&in=releases'}` }, s.didyoumean), tr(' ?'));
   }).catch(() => {}); // facultatif
 
   function setFilter(name, value) {
-    const next = { q, in: inTracks ? 'tracks' : inNfo ? 'nfo' : '', category, genre, style, year, source, letter, hires: hires ? '1' : '', lossless: lossless ? '1' : '', bpm_min: params.bpm_min, bpm_max: params.bpm_max, ...pin?.extra, ...(name ? { [name]: value } : { category: '', genre: '', style: '', year: '', source: '', hires: '', lossless: '' }) };
+    const next = { q, in: inTracks || !q ? '' : inNfo ? 'nfo' : 'releases', category, genre, style, year, source, letter, hires: hires ? '1' : '', lossless: lossless ? '1' : '', bpm_min: params.bpm_min, bpm_max: params.bpm_max, ...pin?.extra, ...(name ? { [name]: value } : { category: '', genre: '', style: '', year: '', source: '', hires: '', lossless: '' }) };
     const qs = Object.entries(next).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
     location.hash = (pin ? pin.base : params.base || (q ? '#/search' : '#/')) + (qs ? '?' + qs : ''); // nouvelle entrée d'historique, pagination remise à zéro
   }

@@ -35,7 +35,7 @@ export const EN = {
   // Application, navigation
   'Serveur injoignable.': 'Server unreachable.',
   'Erreur {0}': 'Error {0}',
-  'Rechercher une release…': 'Search for a release…',
+  'Rechercher une piste ou une release…': 'Search for a track or a release…',
   'Rechercher': 'Search',
   'Navigation principale': 'Main navigation',
   'Derniers': 'Latest',
